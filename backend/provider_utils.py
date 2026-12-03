@@ -53,7 +53,7 @@ PROVIDER_IDS_MAP = {
     "binge": {"385"},
 }
 
-# Telecom carrier bundles and prime/apple add-on micro-channels that are not standalone OTT suggestions
+# Telecom carrier bundles, live-TV cable bundles, and prime/apple add-on micro-channels not suited as standalone OTT suggestions
 SECONDARY_PROVIDER_KEYS = {
     "vimoviesandtv",
     "vimoviestv",
@@ -71,6 +71,15 @@ SECONDARY_PROVIDER_KEYS = {
     "erosnow",
     "bsnlcinemaplus",
     "timesprime",
+    "philo",
+    "fubotv",
+    "fubo",
+    "youtubetv",
+    "slingtv",
+    "directvstream",
+    "hululivetv",
+    "spectrumondemand",
+    "paramountnetwork",
 }
 
 STANDALONE_SERVICE_DEFAULTS = {
@@ -118,6 +127,26 @@ STANDALONE_SERVICE_DEFAULTS = {
             "IN": {"cost": 299.0, "currency": "INR", "billing_cycle": "monthly"},
         },
     },
+    "Paramount+": {
+        "domain": "paramountplus.com",
+        "plans": {
+            "US": {"cost": 7.99, "currency": "USD", "billing_cycle": "monthly"},
+            "GB": {"cost": 6.99, "currency": "GBP", "billing_cycle": "monthly"},
+            "CA": {"cost": 10.99, "currency": "CAD", "billing_cycle": "monthly"},
+            "AU": {"cost": 9.99, "currency": "AUD", "billing_cycle": "monthly"},
+            "DE": {"cost": 7.99, "currency": "EUR", "billing_cycle": "monthly"},
+            "FR": {"cost": 7.99, "currency": "EUR", "billing_cycle": "monthly"},
+            "IT": {"cost": 7.99, "currency": "EUR", "billing_cycle": "monthly"},
+            "BR": {"cost": 18.90, "currency": "BRL", "billing_cycle": "monthly"},
+            "MX": {"cost": 109.0, "currency": "MXN", "billing_cycle": "monthly"},
+        },
+    },
+    "Peacock": {
+        "domain": "peacocktv.com",
+        "plans": {
+            "US": {"cost": 7.99, "currency": "USD", "billing_cycle": "monthly"},
+        },
+    },
 }
 
 # Canonical names for deduplicating TMDB provider tier/ad variants in UI & coverage suggestions
@@ -137,8 +166,14 @@ PROVIDER_CANONICAL_NAMES = {
     "apple tv+": "Apple TV+",
     "apple tv amazon channel": "Apple TV+",
     "paramount plus": "Paramount+",
+    "paramount+": "Paramount+",
+    "paramount+ essential": "Paramount+",
+    "paramount plus essential": "Paramount+",
     "paramount+ with showtime": "Paramount+",
+    "paramount plus with showtime": "Paramount+",
     "paramount plus apple tv channel": "Paramount+",
+    "peacock": "Peacock",
+    "peacock tv": "Peacock",
     "peacock premium": "Peacock",
     "peacock premium plus": "Peacock",
     "hbo max": "Max",
@@ -222,22 +257,30 @@ def canonicalize_provider_name(provider_name: str, country: str = "US") -> str:
     if raw_lower in PROVIDER_CANONICAL_NAMES:
         return PROVIDER_CANONICAL_NAMES[raw_lower]
 
-    # Strip channel wrapper suffixes (e.g. "MUBI Apple TV Channel" -> "MUBI")
+    # Strip channel wrapper & tier suffixes (e.g. "MUBI Apple TV Channel", "Paramount Plus Premium")
+    keep_tier_names = {"youtube premium", "itvx premium", "abema premium", "vix premium"}
     stripped = re.sub(
         r"\s+(?:amazon|apple\s+tv|roku\s+premium)\s+channel$",
         "",
         raw_lower,
         flags=re.IGNORECASE,
     ).strip()
+    if stripped not in keep_tier_names:
+        stripped = re.sub(
+            r"\s+(?:(?:standard|basic|essential|premium)\s+with\s+ads|with\s+(?:ads|showtime)|\(no\s+ads\)|no\s+ads|ad[-\s]?free|premium\s+plus|premium|essential|basic|standard)$",
+            "",
+            stripped,
+            flags=re.IGNORECASE,
+        ).strip()
+    if country != "IN" and stripped in {"disney plus", "disney+"}:
+        return "Disney+"
     if stripped in PROVIDER_CANONICAL_NAMES:
         return PROVIDER_CANONICAL_NAMES[stripped]
     if stripped != raw_lower and stripped in PROVIDER_IDS_MAP:
-        return re.sub(
-            r"\s+(?:amazon|apple\s+tv|roku\s+premium)\s+channel$",
-            "",
-            provider_name.strip(),
-            flags=re.IGNORECASE,
-        ).strip()
+        for existing in PROVIDER_CANONICAL_NAMES.values():
+            if existing.lower() == stripped:
+                return existing
+        return stripped.title() if stripped.islower() else provider_name.strip()
     return provider_name.strip()
 
 
@@ -409,6 +452,7 @@ def calculate_coverage_report(db, subs, watchlist, country: str, convert_to_usd_
     # Map each item to ALL matching user subscriptions & unsubscribed canonical providers
     item_matched_subs: dict[int, set[int]] = {}
     item_unsub_providers: dict[int, list[str]] = {}
+    tmdb_logo_by_service: dict[str, str] = {}
 
     for item in active_watchlist:
         flatrate = item_flatrate_map.get(item.id, [])
@@ -428,6 +472,8 @@ def calculate_coverage_report(db, subs, watchlist, country: str, convert_to_usd_
                 if not matched_any and p_name:
                     canon = canonicalize_provider_name(p_name, country)
                     c_key = normalize_provider_key(canon)
+                    if p.get("logo_path") and canon not in tmdb_logo_by_service:
+                        tmdb_logo_by_service[canon] = f"https://image.tmdb.org/t/p/w154{p['logo_path']}"
                     if c_key and c_key not in seen_unsub_keys:
                         seen_unsub_keys.add(c_key)
                         unsub_names.append(canon)
@@ -586,8 +632,8 @@ def calculate_coverage_report(db, subs, watchlist, country: str, convert_to_usd_
     standalone_lookup = {k.lower(): v for k, v in STANDALONE_SERVICE_DEFAULTS.items()}
     suggested_services = []
     for svc_name, info in sorted(suggested_map.items(), key=lambda x: (-x[1]["hours"], -x[1]["count"])):
-        # Only suggest services with meaningful unwatched volume (>= 10h OR >= 3 titles totaling >= 6h)
-        if not (info["hours"] >= 10.0 or (info["count"] >= 3 and info["hours"] >= 6.0)):
+        # Require at least 2 unwatched titles and meaningful volume (>= 10h OR >= 3 titles totaling >= 6h)
+        if info["count"] < 2 or not (info["hours"] >= 10.0 or (info["count"] >= 3 and info["hours"] >= 6.0)):
             continue
         logo_url = None
         cheapest_plan = None
@@ -619,6 +665,9 @@ def calculate_coverage_report(db, subs, watchlist, country: str, convert_to_usd_
                     "currency": best.currency,
                     "billing_cycle": best.billing_cycle,
                 }
+
+        if not logo_url and tmdb_logo_by_service.get(svc_name):
+            logo_url = tmdb_logo_by_service[svc_name]
 
         meta_fallback = standalone_lookup.get(svc_name.lower())
         if meta_fallback:

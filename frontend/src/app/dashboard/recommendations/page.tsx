@@ -173,7 +173,7 @@ export default function RecommendationsPage() {
         fetchSimilarData: fetchSimilarRecs
     } = useRecommendations();
 
-    const [watchlist, setWatchlist] = useState<Array<{ 
+    const [watchlist, setWatchlist] = useState<Array<{
         id: number; tmdb_id: number; status: string; user_rating?: number; title?: string;
         current_season?: number; current_episode?: number; notes?: string;
     }>>([]);
@@ -366,7 +366,7 @@ export default function RecommendationsPage() {
         }
         try {
             e.currentTarget.setPointerCapture(e.pointerId);
-        } catch {}
+        } catch { }
         setDragStartX(e.clientX);
         setDragCurrentX(e.clientX);
         setIsDragging(true);
@@ -380,7 +380,7 @@ export default function RecommendationsPage() {
     const handleHeroPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
         try {
             e.currentTarget.releasePointerCapture(e.pointerId);
-        } catch {}
+        } catch { }
 
         if (!isDragging || dragStartX === null || dragCurrentX === null || isAnimating) {
             setIsDragging(false);
@@ -708,23 +708,23 @@ export default function RecommendationsPage() {
                                             setHeroIndex(0);
                                         }}
                                         options={[
-                                            { 
-                                                value: 'all', 
-                                                label: 'All Trending', 
-                                                count: trendingRecs.length, 
-                                                icon: <span className={styles.iconRecsAll}><Layers size={14} /></span> 
+                                            {
+                                                value: 'all',
+                                                label: 'All Trending',
+                                                count: trendingRecs.length,
+                                                icon: <span className={styles.iconRecsAll}><Layers size={14} /></span>
                                             },
-                                            { 
-                                                value: 'subscriptions', 
-                                                label: 'On My Subscriptions', 
-                                                count: trendingSubCount, 
-                                                icon: <span className={styles.iconRecsSubs}><Tv size={14} /></span> 
+                                            {
+                                                value: 'subscriptions',
+                                                label: 'On My Subscriptions',
+                                                count: trendingSubCount,
+                                                icon: <span className={styles.iconRecsSubs}><Tv size={14} /></span>
                                             },
-                                            { 
-                                                value: 'explore', 
-                                                label: 'Worldwide & Explore', 
-                                                count: trendingExploreCount, 
-                                                icon: <span className={styles.iconRecsExplore}><Globe size={14} /></span> 
+                                            {
+                                                value: 'explore',
+                                                label: 'Worldwide & Explore',
+                                                count: trendingExploreCount,
+                                                icon: <span className={styles.iconRecsExplore}><Globe size={14} /></span>
                                             },
                                         ]}
                                     />
@@ -841,227 +841,227 @@ export default function RecommendationsPage() {
             {/* Lower Content inside Container */}
             <div className={styles.container}>
 
-            {/* Unified AI Analyst Entry Point */}
-            <section className={styles.section}>
-                <div className={styles.aiBanner}>
-                    <div className={styles.aiBannerContent}>
-                        <div className={styles.aiLabel}>
-                            <Sparkles size={18} className="text-yellow-300" style={{ color: '#fde047' }} />
-                            <span className={styles.aiLabelText}>
-                                Unified Intelligence
-                            </span>
+                {/* Unified AI Analyst Entry Point */}
+                <section className={styles.section}>
+                    <div className={styles.aiBanner}>
+                        <div className={styles.aiBannerContent}>
+                            <div className={styles.aiLabel}>
+                                <Sparkles size={18} className="text-yellow-300" style={{ color: '#fde047' }} />
+                                <span className={styles.aiLabelText}>
+                                    Unified Intelligence
+                                </span>
+                            </div>
+                            <h2 className={styles.aiBannerTitle}>
+                                Optimize Your Subscriptions & Discover Gems
+                            </h2>
+                            <p className={styles.aiBannerDesc}>
+                                Get smart subscription strategies, personalized content picks, and discover what you're missing on other services.
+                            </p>
                         </div>
-                        <h2 className={styles.aiBannerTitle}>
-                            Optimize Your Subscriptions & Discover Gems
-                        </h2>
-                        <p className={styles.aiBannerDesc}>
-                            Get financial strategy, customized picks, and check for missing content gaps.
-                        </p>
+                        <button
+                            onClick={() => setShowAIModal(true)}
+                            className={styles.aiLaunchBtn}
+                        >
+                            <Sparkles size={20} /> Launch AI Analyst
+                        </button>
                     </div>
-                    <button
-                        onClick={() => setShowAIModal(true)}
-                        className={styles.aiLaunchBtn}
-                    >
-                        <Sparkles size={20} /> Launch AI Analyst
-                    </button>
-                </div>
-            </section>
+                </section>
 
-            {/* Similar Content Section */}
-            <section className={styles.section} style={{ opacity: refreshing ? 0.6 : 1, transition: 'opacity 0.2s' }}>
-                <div className={styles.sectionHeader}>
-                    <h2 className={styles.sectionTitle} style={{ color: '#2563eb' }}>
-                        <Lightbulb className={styles.sectionIcon} /> You Might Like
-                    </h2>
-                    <button
-                        onClick={handleRefresh}
-                        disabled={refreshing || loadingSimilar}
-                        className={styles.refreshBtn}
-                    >
-                        <RefreshCw size={16} className={refreshing ? 'animate-spin' : ''} />
-                        {refreshing ? 'Refreshing...' : 'Refresh'}
-                    </button>
-                </div>
+                {/* Similar Content Section */}
+                <section className={styles.section} style={{ opacity: refreshing ? 0.6 : 1, transition: 'opacity 0.2s' }}>
+                    <div className={styles.sectionHeader}>
+                        <h2 className={styles.sectionTitle} style={{ color: '#2563eb' }}>
+                            <Lightbulb className={styles.sectionIcon} /> You Might Like
+                        </h2>
+                        <button
+                            onClick={handleRefresh}
+                            disabled={refreshing || loadingSimilar}
+                            className={styles.refreshBtn}
+                        >
+                            <RefreshCw size={16} className={refreshing ? 'animate-spin' : ''} />
+                            {refreshing ? 'Refreshing...' : 'Refresh'}
+                        </button>
+                    </div>
 
-                {(() => {
-                    const isRecOnSub = (rec: Recommendation) => {
-                        if (typeof rec.is_on_sub === 'boolean') return rec.is_on_sub;
-                        if (!rec.service_name) return false;
-                        const name = rec.service_name.toLowerCase().trim();
-                        if (name === 'popular streaming' || name.startsWith('available on')) return false;
-                        if (userSubscriptions.length > 0) {
-                            return userSubscriptions.some(sub => {
-                                const cleanSub = sub.replace(/\s*(plus|\+)\s*/g, '').toLowerCase().trim();
-                                const cleanRec = name.replace(/\s*(plus|\+)\s*/g, '').toLowerCase().trim();
-                                return cleanRec.includes(cleanSub) || cleanSub.includes(cleanRec);
-                            });
-                        }
-                        return true;
-                    };
+                    {(() => {
+                        const isRecOnSub = (rec: Recommendation) => {
+                            if (typeof rec.is_on_sub === 'boolean') return rec.is_on_sub;
+                            if (!rec.service_name) return false;
+                            const name = rec.service_name.toLowerCase().trim();
+                            if (name === 'popular streaming' || name.startsWith('available on')) return false;
+                            if (userSubscriptions.length > 0) {
+                                return userSubscriptions.some(sub => {
+                                    const cleanSub = sub.replace(/\s*(plus|\+)\s*/g, '').toLowerCase().trim();
+                                    const cleanRec = name.replace(/\s*(plus|\+)\s*/g, '').toLowerCase().trim();
+                                    return cleanRec.includes(cleanSub) || cleanSub.includes(cleanRec);
+                                });
+                            }
+                            return true;
+                        };
 
-                    const subCount = similarRecs.filter(isRecOnSub).length;
-                    const exploreCount = similarRecs.filter(r => !isRecOnSub(r)).length;
+                        const subCount = similarRecs.filter(isRecOnSub).length;
+                        const exploreCount = similarRecs.filter(r => !isRecOnSub(r)).length;
 
-                    const filteredRecs = similarRecs.filter(rec => {
-                        const isOnSub = isRecOnSub(rec);
-                        if (filterTab === 'subscriptions') return isOnSub;
-                        if (filterTab === 'explore') return !isOnSub;
-                        return true;
-                    }).slice(0, 24);
+                        const filteredRecs = similarRecs.filter(rec => {
+                            const isOnSub = isRecOnSub(rec);
+                            if (filterTab === 'subscriptions') return isOnSub;
+                            if (filterTab === 'explore') return !isOnSub;
+                            return true;
+                        }).slice(0, 24);
 
-                    return (
-                        <>
-                            {similarRecs.length > 0 && (
-                                <>
-                                    {/* Mobile Filter Dropdown */}
-                                    <CustomFilterDropdown
-                                        value={filterTab}
-                                        onChange={(val) => setFilterTab(val)}
-                                        options={[
-                                            { 
-                                                value: 'all', 
-                                                label: 'All Picks', 
-                                                count: similarRecs.length, 
-                                                icon: <span className={styles.iconRecsAll}><Layers size={14} /></span> 
-                                            },
-                                            { 
-                                                value: 'subscriptions', 
-                                                label: 'On My Subscriptions', 
-                                                count: subCount, 
-                                                icon: <span className={styles.iconRecsSubs}><Tv size={14} /></span> 
-                                            },
-                                            { 
-                                                value: 'explore', 
-                                                label: 'Worldwide & Explore', 
-                                                count: exploreCount, 
-                                                icon: <span className={styles.iconRecsExplore}><Globe size={14} /></span> 
-                                            },
-                                        ]}
-                                    />
+                        return (
+                            <>
+                                {similarRecs.length > 0 && (
+                                    <>
+                                        {/* Mobile Filter Dropdown */}
+                                        <CustomFilterDropdown
+                                            value={filterTab}
+                                            onChange={(val) => setFilterTab(val)}
+                                            options={[
+                                                {
+                                                    value: 'all',
+                                                    label: 'All Picks',
+                                                    count: similarRecs.length,
+                                                    icon: <span className={styles.iconRecsAll}><Layers size={14} /></span>
+                                                },
+                                                {
+                                                    value: 'subscriptions',
+                                                    label: 'On My Subscriptions',
+                                                    count: subCount,
+                                                    icon: <span className={styles.iconRecsSubs}><Tv size={14} /></span>
+                                                },
+                                                {
+                                                    value: 'explore',
+                                                    label: 'Worldwide & Explore',
+                                                    count: exploreCount,
+                                                    icon: <span className={styles.iconRecsExplore}><Globe size={14} /></span>
+                                                },
+                                            ]}
+                                        />
 
-                                    {/* Desktop Filter Pills */}
-                                    <SlidingFilterPills
-                                        value={filterTab}
-                                        onChange={(val) => setFilterTab(val)}
-                                        options={[
-                                            {
-                                                value: 'all',
-                                                label: 'All Picks',
-                                                count: similarRecs.length,
-                                                icon: <span className={styles.iconRecsAll}><Layers size={14} /></span>
-                                            },
-                                            {
-                                                value: 'subscriptions',
-                                                label: 'On My Subscriptions',
-                                                count: subCount,
-                                                icon: <span className={styles.iconRecsSubs}><Tv size={14} /></span>
-                                            },
-                                            {
-                                                value: 'explore',
-                                                label: 'Worldwide & Explore',
-                                                count: exploreCount,
-                                                icon: <span className={styles.iconRecsExplore}><Globe size={14} /></span>
-                                            },
-                                        ]}
-                                    />
-                                </>
-                            )}
+                                        {/* Desktop Filter Pills */}
+                                        <SlidingFilterPills
+                                            value={filterTab}
+                                            onChange={(val) => setFilterTab(val)}
+                                            options={[
+                                                {
+                                                    value: 'all',
+                                                    label: 'All Picks',
+                                                    count: similarRecs.length,
+                                                    icon: <span className={styles.iconRecsAll}><Layers size={14} /></span>
+                                                },
+                                                {
+                                                    value: 'subscriptions',
+                                                    label: 'On My Subscriptions',
+                                                    count: subCount,
+                                                    icon: <span className={styles.iconRecsSubs}><Tv size={14} /></span>
+                                                },
+                                                {
+                                                    value: 'explore',
+                                                    label: 'Worldwide & Explore',
+                                                    count: exploreCount,
+                                                    icon: <span className={styles.iconRecsExplore}><Globe size={14} /></span>
+                                                },
+                                            ]}
+                                        />
+                                    </>
+                                )}
 
-                            {loadingSimilar && similarRecs.length === 0 ? (
-                                <div className={styles.emptyState}>
-                                    <Sparkles size={48} style={{ opacity: 0.2 }} />
-                                    <p>Finding personalized recommendations...</p>
-                                </div>
-                            ) : filteredRecs.length > 0 ? (
-                                <div key={filterTab} className={styles.grid}>
-                                    {filteredRecs.map((rec, index) => {
-                                        const item: MediaItem = {
-                                            id: rec.tmdb_id || 0,
-                                            title: rec.items[0],
-                                            media_type: rec.media_type || 'movie',
-                                            overview: rec.overview || '',
-                                            poster_path: rec.poster_path,
-                                            vote_average: rec.vote_average,
-                                            genre_ids: rec.genre_ids,
-                                            original_language: rec.original_language
-                                        };
-                                        const existingItem = watchlist.find(w => w.tmdb_id === item.id);
+                                {loadingSimilar && similarRecs.length === 0 ? (
+                                    <div className={styles.emptyState}>
+                                        <Sparkles size={48} style={{ opacity: 0.2 }} />
+                                        <p>Finding personalized recommendations...</p>
+                                    </div>
+                                ) : filteredRecs.length > 0 ? (
+                                    <div key={filterTab} className={styles.grid}>
+                                        {filteredRecs.map((rec, index) => {
+                                            const item: MediaItem = {
+                                                id: rec.tmdb_id || 0,
+                                                title: rec.items[0],
+                                                media_type: rec.media_type || 'movie',
+                                                overview: rec.overview || '',
+                                                poster_path: rec.poster_path,
+                                                vote_average: rec.vote_average,
+                                                genre_ids: rec.genre_ids,
+                                                original_language: rec.original_language
+                                            };
+                                            const existingItem = watchlist.find(w => w.tmdb_id === item.id);
 
-                                        if (existingItem) {
-                                            item.dbId = existingItem.id;
-                                            item.user_rating = existingItem.user_rating;
-                                            item.status = existingItem.status;
-                                            item.current_season = existingItem.current_season;
-                                            item.current_episode = existingItem.current_episode;
-                                            item.notes = existingItem.notes;
-                                        }
+                                            if (existingItem) {
+                                                item.dbId = existingItem.id;
+                                                item.user_rating = existingItem.user_rating;
+                                                item.status = existingItem.status;
+                                                item.current_season = existingItem.current_season;
+                                                item.current_episode = existingItem.current_episode;
+                                                item.notes = existingItem.notes;
+                                            }
 
-                                        return (
-                                            <div key={index} className={styles.recommendationItem}>
-                                                <div className={styles.reasonHeader} title={rec.reason}>
-                                                    <div className={styles.reasonBadge}>
-                                                        <Lightbulb size={14} style={{ flexShrink: 0, marginTop: 2 }} />
-                                                        {rec.reason}
+                                            return (
+                                                <div key={index} className={styles.recommendationItem}>
+                                                    <div className={styles.reasonHeader} title={rec.reason}>
+                                                        <div className={styles.reasonBadge}>
+                                                            <Lightbulb size={14} style={{ flexShrink: 0, marginTop: 2 }} />
+                                                            {rec.reason}
+                                                        </div>
                                                     </div>
+                                                    <MediaCard
+                                                        item={item}
+                                                        existingStatus={existingItem?.status}
+                                                        onAddSuccess={fetchWatchlist}
+                                                        showServiceBadge={rec.service_name}
+                                                        onRemove={existingItem ? () => confirmRemove(existingItem.id, rec.items[0]) : undefined}
+                                                        onStatusChange={() => {
+                                                            fetchWatchlist();
+                                                            refreshRecommendations();
+                                                        }}
+                                                    />
                                                 </div>
-                                                <MediaCard
-                                                    item={item}
-                                                    existingStatus={existingItem?.status}
-                                                    onAddSuccess={fetchWatchlist}
-                                                    showServiceBadge={rec.service_name}
-                                                    onRemove={existingItem ? () => confirmRemove(existingItem.id, rec.items[0]) : undefined}
-                                                    onStatusChange={() => {
-                                                        fetchWatchlist();
-                                                        refreshRecommendations();
-                                                    }}
-                                                />
-                                            </div>
-                                        );
-                                    })}
-                                </div>
-                            ) : (
-                                <div className={styles.emptyState}>
-                                    <Lightbulb size={48} style={{ opacity: 0.2 }} />
-                                    <p>No recommendations found. Try adding more items to your watchlist!</p>
-                                </div>
-                            )}
-                        </>
-                    );
-                })()}
-            </section>
+                                            );
+                                        })}
+                                    </div>
+                                ) : (
+                                    <div className={styles.emptyState}>
+                                        <Lightbulb size={48} style={{ opacity: 0.2 }} />
+                                        <p>No recommendations found. Try adding more items to your watchlist!</p>
+                                    </div>
+                                )}
+                            </>
+                        );
+                    })()}
+                </section>
 
-            {detailsModalItem && (
-                <MediaDetailsModal
-                    visible={!!detailsModalItem}
-                    onClose={() => setDetailsModalItem(null)}
-                    mediaType={detailsModalItem.media_type}
-                    tmdbId={detailsModalItem.id}
-                    initialData={{
-                        title: detailsModalItem.title || detailsModalItem.name || '',
-                        poster_path: detailsModalItem.poster_path,
-                        overview: detailsModalItem.overview || '',
-                        vote_average: detailsModalItem.vote_average
-                    }}
-                    dbId={detailsModalItem.dbId}
-                    userRating={detailsModalItem.user_rating}
-                    currentSeason={detailsModalItem.current_season}
-                    currentEpisode={detailsModalItem.current_episode}
-                    notes={detailsModalItem.notes}
+                {detailsModalItem && (
+                    <MediaDetailsModal
+                        visible={!!detailsModalItem}
+                        onClose={() => setDetailsModalItem(null)}
+                        mediaType={detailsModalItem.media_type}
+                        tmdbId={detailsModalItem.id}
+                        initialData={{
+                            title: detailsModalItem.title || detailsModalItem.name || '',
+                            poster_path: detailsModalItem.poster_path,
+                            overview: detailsModalItem.overview || '',
+                            vote_average: detailsModalItem.vote_average
+                        }}
+                        dbId={detailsModalItem.dbId}
+                        userRating={detailsModalItem.user_rating}
+                        currentSeason={detailsModalItem.current_season}
+                        currentEpisode={detailsModalItem.current_episode}
+                        notes={detailsModalItem.notes}
+                    />
+                )}
+
+                <ConfirmationModal
+                    isOpen={!!itemToRemove}
+                    onClose={() => setItemToRemove(null)}
+                    // Use a default title if itemToRemove is somehow null during fade-out
+                    title={`Remove ${itemToRemove?.title || 'Item'}?`}
+                    message={`Are you sure you want to remove ${itemToRemove?.title || 'this item'} from your watchlist?`}
+                    confirmLabel="Remove"
+                    onConfirm={handleRemove}
+                    isDangerous={true}
                 />
-            )}
 
-            <ConfirmationModal
-                isOpen={!!itemToRemove}
-                onClose={() => setItemToRemove(null)}
-                // Use a default title if itemToRemove is somehow null during fade-out
-                title={`Remove ${itemToRemove?.title || 'Item'}?`}
-                message={`Are you sure you want to remove ${itemToRemove?.title || 'this item'} from your watchlist?`}
-                confirmLabel="Remove"
-                onConfirm={handleRemove}
-                isDangerous={true}
-            />
-
-        </div>
+            </div>
         </div>
     );
 }

@@ -74,73 +74,79 @@ export default function Home() {
 
     const overviewSlides: ShowcaseSlide[] = [
         {
-            src: '/screenshots/overview.png',
+            src: '/screenshots/overview-1.png',
             alt: 'BingeSensei Dashboard Overview',
-            label: 'Dashboard Overview',
-            caption: 'Monthly spend, active streaming plans, utilization scores, and upcoming highlights in one command center.',
+            label: 'Command Center',
+            caption: 'Track monthly spend, yearly projections, and active streaming plans in one place.',
+        },
+        {
+            src: '/screenshots/overview-2.png',
+            alt: 'Watchlist Value and Quick Watch',
+            label: 'Value & Quick Watch',
+            caption: 'Get more value from your subscriptions and keep track of everything you\'re watching.',
         },
     ];
 
     const watchlistSlides: ShowcaseSlide[] = [
         {
-            src: '/screenshots/watchlist.png',
+            src: '/screenshots/watchlist-1.png',
             alt: 'Unified Watchlist Grid',
-            label: 'Watchlist Grid',
-            caption: 'Organize movies, series, and anime across all platforms with clear status tabs and filters.',
+            label: 'Unified Library',
+            caption: 'Organize movies, series, and anime with Release Radar updates and flexible filters.',
         },
         {
-            src: '/screenshots/watchlist_item_details1.png',
-            alt: 'Watchlist Card Popout Details',
-            label: 'Popout & Progress',
-            caption: 'Toggle Release Radar, rate titles, log season/episode progress, and open IMDb, TMDB, AniList, or MAL.',
+            src: '/screenshots/watchlist-2.png',
+            alt: 'Watchlist Card Progress Details',
+            label: 'Progress Tracking',
+            caption: 'Track episodes and seasons, rate favorites, and open IMDb, TMDB, AniList, or MyAnimeList.',
         },
         {
-            src: '/screenshots/watchlist_item_details2.png',
-            alt: 'Streaming Availability and Similar Titles',
+            src: '/screenshots/watchlist-3.png',
+            alt: 'Regional Streaming Availability',
             label: 'Where to Watch',
-            caption: 'See where a show streams in your region and jump directly into similar recommendations.',
+            caption: 'Check regional streaming availability and discover similar titles immediately.',
         },
     ];
 
     const exploreSlides: ShowcaseSlide[] = [
         {
-            src: '/screenshots/recommendations1.png',
-            alt: 'Explore Top Recommendations',
-            label: 'Curated For You',
-            caption: 'Surface picks tailored to your ratings and active subscriptions without digging through five apps.',
+            src: '/screenshots/explore-1.png',
+            alt: 'Trending and You Might Like',
+            label: 'Trending & For You',
+            caption: 'Browse weekly trending hits alongside instant, non-AI picks matched to your watchlist and services.',
         },
         {
-            src: '/screenshots/recommendations2.png',
-            alt: 'More Regional Recommendations',
-            label: 'Regional Discovery',
-            caption: 'Filter movies, TV, and anime by availability across the streaming services you pay for.',
+            src: '/screenshots/explore-2.png',
+            alt: 'AI Curator Picks',
+            label: 'Curator Picks',
+            caption: 'Get tailored movie, series and anime recommendations streaming right now on your active plans.',
         },
         {
-            src: '/screenshots/search.png',
-            alt: 'Instant Regional Search',
-            label: 'Instant Search',
-            caption: 'Check where any title streams in seconds before spending extra on a rental.',
+            src: '/screenshots/explore-3.png',
+            alt: 'AI Smart Strategy',
+            label: 'Smart Strategy',
+            caption: 'Spot underused subscriptions, plan downgrades, and higher-value service swaps around your budget.',
+        },
+        {
+            src: '/screenshots/explore-4-preferences.png',
+            alt: 'AI Taste and Budget Profile',
+            label: 'Taste Profile',
+            caption: 'Set your monthly budget, languages, devices, and deal-breakers for accurate picks.',
         },
     ];
 
     const subscriptionSlides: ShowcaseSlide[] = [
         {
             src: '/screenshots/subscriptions.png',
-            alt: 'Manage Active Subscriptions',
-            label: 'Active Services',
-            caption: 'Keep every monthly and annual plan organized with billing details and regional pricing.',
+            alt: 'Subscription Manager',
+            label: 'Subscription Tracker',
+            caption: 'Keep monthly and annual plans organized with renewal dates and regional pricing.',
         },
         {
-            src: '/screenshots/spending.png',
-            alt: 'Monthly Spending Analytics',
-            label: 'Spend Insights',
-            caption: 'See total monthly commitments and how much entertainment value each plan delivers.',
-        },
-        {
-            src: '/screenshots/unused_alert.png',
-            alt: 'Unused Subscription Alert',
-            label: 'Waste Alerts',
-            caption: 'Catch forgotten or low-utilization subscriptions early so you can pause or cancel in time.',
+            src: '/screenshots/calender.png',
+            alt: 'Release Calendar and Value Insights',
+            label: 'Release Calendar',
+            caption: 'Preview upcoming episode drops and evaluate every plan against your watch schedule.',
         },
     ];
 
@@ -246,9 +252,8 @@ export default function Home() {
                                 <span
                                     key={`in-${wordState.index}`}
                                     ref={activeWordRef}
-                                    className={`${styles.titleRotateWord} ${
-                                        wordState.prev !== null ? styles.titleRotateWordIn : ''
-                                    }`}
+                                    className={`${styles.titleRotateWord} ${wordState.prev !== null ? styles.titleRotateWordIn : ''
+                                        }`}
                                 >
                                     {HERO_ROTATING_WORDS[wordState.index]}
                                 </span>
@@ -257,9 +262,7 @@ export default function Home() {
                         <span className={styles.titleHighlight}>One unified dashboard.</span>
                     </h1>
                     <p className={styles.subtitle}>
-                        Track your watchlist across every streaming service, explore what&apos;s trending
-                        in your region, follow upcoming release dates, and cut forgotten subscriptions
-                        before they renew.
+                        One place to organize what you watch, make smarter subscription decisions, discover your next favorite, and get more out of your streaming services.
                     </p>
                     {/* Feature highlights */}
                     <div className={styles.featurePills}>
@@ -280,27 +283,27 @@ export default function Home() {
                 </div>
             </section>
 
-            {/* ── Dashboard Overview Lead Showcase ── */}
-            <section className={styles.visualSection}>
-                <div className={styles.overviewContainer}>
-                    <div className={styles.overviewHeader}>
-                        <span className={styles.overviewEyebrow}>Inside Your Command Center</span>
-                        <h2 className={styles.overviewHeading}>Everything you watch &amp; pay, side by side.</h2>
-                    </div>
-                    <FeatureShowcaseSlider slides={overviewSlides} variant="wide" priorityFirst />
-                </div>
-            </section>
-
             {/* ── Feature Highlights ── */}
             <section id="features" className={styles.features}>
                 <div className={styles.featureRow}>
                     <div className={styles.featureContent}>
+                        <div className={styles.featureIcon}><Sparkles size={30} color="#a78bfa" /></div>
+                        <h3 className={styles.featureTitle}>Everything You Watch &amp; Pay, Side by Side.</h3>
+                        <p className={styles.featureDesc}>
+                            Get a clear view of your monthly spending, yearly projections, subscription value scores, and how well your active services cover your watchlist, all in one place.
+                        </p>
+                    </div>
+                    <div className={styles.featureVisual}>
+                        <FeatureShowcaseSlider slides={overviewSlides} priorityFirst />
+                    </div>
+                </div>
+
+                <div className={`${styles.featureRow} ${styles.reversed}`}>
+                    <div className={styles.featureContent}>
                         <div className={styles.featureIcon}><BookmarkCheck size={30} color="#60a5fa" /></div>
                         <h3 className={styles.featureTitle}>One Watchlist, Deep Per-Title Control.</h3>
                         <p className={styles.featureDesc}>
-                            Save movies, series, and anime into a unified library. Open any card to toggle
-                            Release Radar alerts, rate titles, log episode progress, check regional streaming,
-                            and jump straight to IMDb, TMDB, AniList, or MyAnimeList.
+                            Save movies, series, and anime into one unified library. Track episode progress and ratings, add personal notes, stay updated with Release Radar, explore regional streaming availability, and access IMDb, TMDB, AniList, or MyAnimeList for more details.
                         </p>
                     </div>
                     <div className={styles.featureVisual}>
@@ -308,13 +311,13 @@ export default function Home() {
                     </div>
                 </div>
 
-                <div className={`${styles.featureRow} ${styles.reversed}`}>
+                <div className={styles.featureRow}>
                     <div className={styles.featureContent}>
                         <div className={styles.featureIcon}><Compass size={30} color="#c084fc" /></div>
                         <h3 className={styles.featureTitle}>Explore &amp; Find Where It Streams.</h3>
                         <p className={styles.featureDesc}>
                             Discover picks matched to your taste and active services, browse regional trending
-                            hits, or search any show or movie instantly so you never pay extra for a title your
+                            hits, or search any show, movie or anime instantly so you never pay extra for a title your
                             subscriptions already include.
                         </p>
                     </div>
@@ -323,7 +326,7 @@ export default function Home() {
                     </div>
                 </div>
 
-                <div className={styles.featureRow}>
+                <div className={`${styles.featureRow} ${styles.reversed}`}>
                     <div className={styles.featureContent}>
                         <div className={styles.featureIcon}><Wallet size={30} color="#34d399" /></div>
                         <h3 className={styles.featureTitle}>Cut Waste. Keep What You Watch.</h3>
@@ -344,7 +347,7 @@ export default function Home() {
                     <div className={styles.joinText}>
                         <h2 className={styles.joinTitle}>Your entire streaming life, organized.</h2>
                         <p className={styles.joinSubtitle}>
-                            Build one watchlist, follow episode &amp; movie drops on your calendar, discover what to watch next, and cut what you don&apos;t watch.
+                            Everything you need to manage what you watch, what you pay, and what to watch next, all in one place.
                         </p>
                     </div>
                     <Link href="/signup" className={styles.joinBtn}>

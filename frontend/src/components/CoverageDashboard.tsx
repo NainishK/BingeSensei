@@ -516,13 +516,12 @@ export default function CoverageDashboard({ userCountry }: CoverageDashboardProp
                                 {/* Header — identical to subscribed card */}
                                 <div className={styles.serviceCardHeader}>
                                     <div className={styles.serviceIdentity}>
-                                        {svc.logo_url ? (
-                                            <img src={svc.logo_url} alt={svc.name} className={styles.serviceLogo} />
-                                        ) : (
-                                            <div className={styles.serviceLogoFallback} style={{ background: '#4f46e5' }}>
-                                                {svc.name.substring(0, 2).toUpperCase()}
-                                            </div>
-                                        )}
+                                        <ServiceIcon
+                                            name={svc.name}
+                                            logoUrl={svc.logo_url || undefined}
+                                            className={styles.serviceLogo}
+                                            fallbackClassName={styles.serviceLogoFallback}
+                                        />
                                         <div>
                                             <h4 className={styles.serviceName}>{svc.name}</h4>
                                             <p className={styles.serviceCost}>
@@ -591,7 +590,9 @@ export default function CoverageDashboard({ userCountry }: CoverageDashboardProp
                                     })}
                                     <div className={styles.typeDivider} />
                                     <div className={styles.typeRowTotal}>
-                                        <span className={styles.typeTotalLabel}>{svc.count} titles</span>
+                                        <span className={styles.typeTotalLabel}>
+                                            {svc.count} {svc.count === 1 ? 'title' : 'titles'}
+                                        </span>
                                         <span className={styles.typeTotalHours}>{formatHrs(svc.est_hours)} total</span>
                                     </div>
                                 </div>

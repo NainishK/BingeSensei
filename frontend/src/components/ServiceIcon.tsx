@@ -30,7 +30,12 @@ const SERVICE_DOMAINS: Record<string, string> = {
     'sonyliv': 'sonyliv.com',
     'abema': 'abema.tv',
     'abema premium': 'abema.tv',
-    'fancode': 'fancode.com'
+    'fancode': 'fancode.com',
+    'mubi': 'mubi.com',
+    'hoichoi': 'hoichoi.tv',
+    'sun nxt': 'sunnxt.com',
+    'discovery+': 'discoveryplus.com',
+    'lionsgate play': 'lionsgateplay.com'
 };
 
 const getServiceLogo = (name: string) => {

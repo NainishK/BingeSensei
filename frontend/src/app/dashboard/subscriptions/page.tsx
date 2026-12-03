@@ -18,6 +18,14 @@ const DATE_MONTHS = [
     'July', 'August', 'September', 'October', 'November', 'December'
 ];
 
+function daysUntilBillingDate(billingDate: string): number {
+    const [year, month, day] = billingDate.split('-').map(Number);
+    const today = new Date();
+    const billingDayUtc = Date.UTC(year, month - 1, day);
+    const todayUtc = Date.UTC(today.getFullYear(), today.getMonth(), today.getDate());
+    return Math.round((billingDayUtc - todayUtc) / (1000 * 60 * 60 * 24));
+}
+
 interface SubFilterOption<T> {
     value: T;
     label: string;
@@ -539,12 +547,7 @@ export default function SubscriptionsPage() {
     };
 
     const getSubscriptionStatus = (nextBillingDateStr: string) => {
-        const billingDate = new Date(nextBillingDateStr);
-        const today = new Date();
-        today.setHours(0, 0, 0, 0);
-
-        const diffTime = billingDate.getTime() - today.getTime();
-        const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+        const diffDays = daysUntilBillingDate(nextBillingDateStr);
 
         if (diffDays < 0) return 'OVERDUE';
         if (diffDays <= 7) return 'DUE_SOON';
@@ -717,12 +720,7 @@ export default function SubscriptionsPage() {
                                                         <h2 className={styles.categoryTitle}>{cat.title}</h2>
                                                         <div className={styles.subGrid}>
                                                             {catSubs.map((sub) => {
-                                                                const billingDate = new Date(sub.next_billing_date);
-                                                                const today = new Date();
-                                                                today.setHours(0, 0, 0, 0);
-
-                                                                const diffTime = billingDate.getTime() - today.getTime();
-                                                                const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+                                                                const diffDays = daysUntilBillingDate(sub.next_billing_date);
 
                                                                 let cardClass = styles.subCard;
                                                                 let statusText = 'Active';

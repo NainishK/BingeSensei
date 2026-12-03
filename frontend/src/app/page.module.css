@@ -526,15 +526,25 @@
 
   .featureRow,
   .featureRow.reversed {
-    flex-direction: column-reverse;
-    /* Text on top? No, usually image on top or bottom. Let's do Text First on mobile */
     flex-direction: column;
-    gap: 3rem;
+    gap: 1.75rem;
     text-align: center;
   }
 
+  .featureContent,
+  .featureVisual {
+    flex: none;
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+  }
+
+  .featureIcon {
+    margin: 0 auto 1rem auto;
+  }
+
   .featureTitle {
-    font-size: 2rem;
+    font-size: 1.75rem;
   }
 
   .nav {
