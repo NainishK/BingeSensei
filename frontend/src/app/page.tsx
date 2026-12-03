@@ -3,9 +3,8 @@
 import { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
-import { Search, Wallet, Sparkles, ChevronRight, BookmarkCheck, Calendar } from 'lucide-react';
-import FeatureCarousel from '@/components/FeatureCarousel';
-import AppShowcaseStack from '@/components/landing/AppShowcaseStack';
+import { Search, Wallet, Sparkles, ChevronRight, BookmarkCheck, Calendar, Compass } from 'lucide-react';
+import FeatureShowcaseSlider, { ShowcaseSlide } from '@/components/landing/FeatureShowcaseSlider';
 import AuthRedirect from '@/components/AuthRedirect';
 import RegionPill from '@/components/landing/RegionPill';
 import LandingTrendingShowcase from '@/components/landing/LandingTrendingShowcase';
@@ -73,19 +72,76 @@ export default function Home() {
         };
     }, [wordState.index]);
 
-    // Feature carousel images (unchanged from current landing)
-    const discoveryImages = [
-        { src: '/screenshots/search.png', alt: 'Smart Search UI' },
-        { src: '/screenshots/watchlist.png', alt: 'Unified Watchlist' },
-        { src: '/screenshots/watchlist_item_details1.png', alt: 'Watchlist Details' },
-        { src: '/screenshots/watchlist_item_details2.png', alt: 'Watchlist Details' },
-        { src: '/screenshots/recommendations1.png', alt: 'Top Recommendations' },
-        { src: '/screenshots/recommendations2.png', alt: 'More Recommendations' },
+    const overviewSlides: ShowcaseSlide[] = [
+        {
+            src: '/screenshots/overview.png',
+            alt: 'BingeSensei Dashboard Overview',
+            label: 'Dashboard Overview',
+            caption: 'Monthly spend, active streaming plans, utilization scores, and upcoming highlights in one command center.',
+        },
     ];
-    const aiImages = [
-        { src: '/screenshots/AI_center_profile.png', alt: 'AI Profile' },
-        { src: '/screenshots/AI_center_curator_picks.png', alt: 'Curator Picks' },
-        { src: '/screenshots/AI_center_smart_strategy.png', alt: 'Smart Strategy' },
+
+    const watchlistSlides: ShowcaseSlide[] = [
+        {
+            src: '/screenshots/watchlist.png',
+            alt: 'Unified Watchlist Grid',
+            label: 'Watchlist Grid',
+            caption: 'Organize movies, series, and anime across all platforms with clear status tabs and filters.',
+        },
+        {
+            src: '/screenshots/watchlist_item_details1.png',
+            alt: 'Watchlist Card Popout Details',
+            label: 'Popout & Progress',
+            caption: 'Toggle Release Radar, rate titles, log season/episode progress, and open IMDb, TMDB, AniList, or MAL.',
+        },
+        {
+            src: '/screenshots/watchlist_item_details2.png',
+            alt: 'Streaming Availability and Similar Titles',
+            label: 'Where to Watch',
+            caption: 'See where a show streams in your region and jump directly into similar recommendations.',
+        },
+    ];
+
+    const exploreSlides: ShowcaseSlide[] = [
+        {
+            src: '/screenshots/recommendations1.png',
+            alt: 'Explore Top Recommendations',
+            label: 'Curated For You',
+            caption: 'Surface picks tailored to your ratings and active subscriptions without digging through five apps.',
+        },
+        {
+            src: '/screenshots/recommendations2.png',
+            alt: 'More Regional Recommendations',
+            label: 'Regional Discovery',
+            caption: 'Filter movies, TV, and anime by availability across the streaming services you pay for.',
+        },
+        {
+            src: '/screenshots/search.png',
+            alt: 'Instant Regional Search',
+            label: 'Instant Search',
+            caption: 'Check where any title streams in seconds before spending extra on a rental.',
+        },
+    ];
+
+    const subscriptionSlides: ShowcaseSlide[] = [
+        {
+            src: '/screenshots/subscriptions.png',
+            alt: 'Manage Active Subscriptions',
+            label: 'Active Services',
+            caption: 'Keep every monthly and annual plan organized with billing details and regional pricing.',
+        },
+        {
+            src: '/screenshots/spending.png',
+            alt: 'Monthly Spending Analytics',
+            label: 'Spend Insights',
+            caption: 'See total monthly commitments and how much entertainment value each plan delivers.',
+        },
+        {
+            src: '/screenshots/unused_alert.png',
+            alt: 'Unused Subscription Alert',
+            label: 'Waste Alerts',
+            caption: 'Catch forgotten or low-utilization subscriptions early so you can pause or cancel in time.',
+        },
     ];
 
     // Auto-detect region on mount
@@ -224,31 +280,60 @@ export default function Home() {
                 </div>
             </section>
 
-            {/* ── Visual Dashboard Preview ── */}
+            {/* ── Dashboard Overview Lead Showcase ── */}
             <section className={styles.visualSection}>
-                <div className={styles.dashboardPreview}>
-                    <div className={styles.browserWindow}>
-                        <div className={styles.windowInner}>
-                            <div className={styles.windowHeader}>
-                                <div className={`${styles.windowDot} ${styles.red}`} />
-                                <div className={`${styles.windowDot} ${styles.yellow}`} />
-                                <div className={`${styles.windowDot} ${styles.green}`} />
-                                <div className={styles.addressBar}>bingesensei.app/dashboard</div>
-                            </div>
-                            <div className={styles.windowContent}>
-                                <Image
-                                    src="/screenshots/overview.png"
-                                    alt="BingeSensei Dashboard Overview"
-                                    width={1200}
-                                    height={800}
-                                    className={styles.heroImage}
-                                    priority
-                                />
-                            </div>
-                        </div>
-                        <div className={styles.floatingBadge}>
-                            🚫 Stop paying for what you don't watch
-                        </div>
+                <div className={styles.overviewContainer}>
+                    <div className={styles.overviewHeader}>
+                        <span className={styles.overviewEyebrow}>Inside Your Command Center</span>
+                        <h2 className={styles.overviewHeading}>Everything you watch &amp; pay, side by side.</h2>
+                    </div>
+                    <FeatureShowcaseSlider slides={overviewSlides} variant="wide" priorityFirst />
+                </div>
+            </section>
+
+            {/* ── Feature Highlights ── */}
+            <section id="features" className={styles.features}>
+                <div className={styles.featureRow}>
+                    <div className={styles.featureContent}>
+                        <div className={styles.featureIcon}><BookmarkCheck size={30} color="#60a5fa" /></div>
+                        <h3 className={styles.featureTitle}>One Watchlist, Deep Per-Title Control.</h3>
+                        <p className={styles.featureDesc}>
+                            Save movies, series, and anime into a unified library. Open any card to toggle
+                            Release Radar alerts, rate titles, log episode progress, check regional streaming,
+                            and jump straight to IMDb, TMDB, AniList, or MyAnimeList.
+                        </p>
+                    </div>
+                    <div className={styles.featureVisual}>
+                        <FeatureShowcaseSlider slides={watchlistSlides} />
+                    </div>
+                </div>
+
+                <div className={`${styles.featureRow} ${styles.reversed}`}>
+                    <div className={styles.featureContent}>
+                        <div className={styles.featureIcon}><Compass size={30} color="#c084fc" /></div>
+                        <h3 className={styles.featureTitle}>Explore &amp; Find Where It Streams.</h3>
+                        <p className={styles.featureDesc}>
+                            Discover picks matched to your taste and active services, browse regional trending
+                            hits, or search any show or movie instantly so you never pay extra for a title your
+                            subscriptions already include.
+                        </p>
+                    </div>
+                    <div className={styles.featureVisual}>
+                        <FeatureShowcaseSlider slides={exploreSlides} />
+                    </div>
+                </div>
+
+                <div className={styles.featureRow}>
+                    <div className={styles.featureContent}>
+                        <div className={styles.featureIcon}><Wallet size={30} color="#34d399" /></div>
+                        <h3 className={styles.featureTitle}>Cut Waste. Keep What You Watch.</h3>
+                        <p className={styles.featureDesc}>
+                            Monitor monthly spend, catch idle subscriptions early, and track upcoming drops on
+                            your personal release calendar so every active plan delivers real value.
+                        </p>
+                    </div>
+                    <div className={styles.featureVisual}>
+                        <FeatureShowcaseSlider slides={subscriptionSlides} />
                     </div>
                 </div>
             </section>
@@ -265,53 +350,6 @@ export default function Home() {
                     <Link href="/signup" className={styles.joinBtn}>
                         Start for Free <ChevronRight size={18} />
                     </Link>
-                </div>
-            </section>
-
-            {/* ── Feature Highlights ── */}
-            <section id="features" className={styles.features}>
-                <div className={styles.featureRow}>
-                    <div className={styles.featureContent}>
-                        <div className={styles.featureIcon}><Search size={32} color="#60a5fa" /></div>
-                        <h3 className={styles.featureTitle}>Search, Track &amp; Explore.</h3>
-                        <p className={styles.featureDesc}>
-                            Search any show, movie, or anime across your region, save everything into
-                            one watchlist, log episode progress and ratings, and explore trending hits
-                            available on services you already own.
-                        </p>
-                    </div>
-                    <div className={styles.featureVisual}>
-                        <FeatureCarousel items={discoveryImages} />
-                    </div>
-                </div>
-
-                <div className={`${styles.featureRow} ${styles.reversed}`}>
-                    <div className={styles.featureContent}>
-                        <div className={styles.featureIcon}><Sparkles size={32} color="#c084fc" /></div>
-                        <h3 className={styles.featureTitle}>Curated For Your Taste.</h3>
-                        <p className={styles.featureDesc}>
-                            Discover what to watch next based on the titles you&apos;ve loved and services
-                            you already pay for, plus clear insights into which subscriptions actually
-                            deliver value each month.
-                        </p>
-                    </div>
-                    <div className={styles.featureVisual}>
-                        <FeatureCarousel items={aiImages} reverse />
-                    </div>
-                </div>
-
-                <div className={styles.featureRow}>
-                    <div className={styles.featureContent}>
-                        <div className={styles.featureIcon}><Wallet size={32} color="#34d399" /></div>
-                        <h3 className={styles.featureTitle}>Zero Waste. Never Miss a Drop.</h3>
-                        <p className={styles.featureDesc}>
-                            Monitor monthly spend, renewal alerts, and service utilization at a glance,
-                            while tracking upcoming theatrical and streaming drops on your personal release calendar.
-                        </p>
-                    </div>
-                    <div className={styles.featureVisual}>
-                        <AppShowcaseStack />
-                    </div>
                 </div>
             </section>
 

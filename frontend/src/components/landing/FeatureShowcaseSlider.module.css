@@ -1,0 +1,255 @@
+.viewer {
+    width: 100%;
+    border-radius: 18px;
+    padding: 10px;
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.045) 0%, rgba(15, 19, 30, 0.85) 100%);
+    border: 1px solid rgba(255, 255, 255, 0.09);
+    box-shadow:
+        0 24px 60px -16px rgba(0, 0, 0, 0.65),
+        inset 0 1px 0 rgba(255, 255, 255, 0.06);
+    box-sizing: border-box;
+    transition: border-color 0.25s ease, box-shadow 0.25s ease;
+}
+
+.viewer:hover {
+    border-color: rgba(167, 139, 250, 0.28);
+}
+
+.viewerWide {
+    max-width: 1060px;
+    margin: 0 auto;
+    padding: 12px;
+    border-radius: 20px;
+}
+
+.stage {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 19 / 10;
+    border-radius: 12px;
+    overflow: hidden;
+    background: #0b0d14;
+    border: 1px solid rgba(255, 255, 255, 0.07);
+    touch-action: pan-y;
+    user-select: none;
+    -webkit-user-select: none;
+}
+
+.track {
+    display: flex;
+    width: 100%;
+    height: 100%;
+    transition: transform 0.52s cubic-bezier(0.22, 1, 0.36, 1);
+    will-change: transform;
+}
+
+.slide {
+    flex: 0 0 100%;
+    width: 100%;
+    height: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: #0b0d14;
+}
+
+.slideImage {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    display: block;
+    pointer-events: none;
+}
+
+/* Prev / Next Hover Arrows */
+.navArrow {
+    position: absolute;
+    top: 50%;
+    transform: translateY(-50%);
+    z-index: 4;
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    background: rgba(11, 13, 20, 0.72);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    color: rgba(255, 255, 255, 0.88);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    opacity: 0;
+    transition: opacity 0.2s ease, background-color 0.2s ease, transform 0.2s ease;
+}
+
+.stage:hover .navArrow,
+.viewer:focus-within .navArrow {
+    opacity: 1;
+}
+
+.navArrow:hover {
+    background: rgba(99, 102, 241, 0.45);
+    border-color: rgba(167, 139, 250, 0.55);
+    color: #ffffff;
+    transform: translateY(-50%) scale(1.06);
+}
+
+.navArrowPrev {
+    left: 12px;
+}
+
+.navArrowNext {
+    right: 12px;
+}
+
+/* Segmented Controls Bar Below Stage */
+.controlsBar {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    padding: 0.75rem 0.25rem 0.15rem;
+}
+
+.tabRow {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    flex-wrap: wrap;
+}
+
+.tabBtn {
+    position: relative;
+    overflow: hidden;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    padding: 0.48rem 0.85rem;
+    border-radius: 10px;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    background: rgba(255, 255, 255, 0.03);
+    color: #94a3b8;
+    font-size: 0.8rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
+    white-space: nowrap;
+}
+
+.tabBtn:hover:not(.tabBtnActive) {
+    background: rgba(255, 255, 255, 0.07);
+    color: #e2e8f0;
+    border-color: rgba(255, 255, 255, 0.14);
+}
+
+.tabBtnActive {
+    background: rgba(99, 102, 241, 0.16);
+    border-color: rgba(167, 139, 250, 0.4);
+    color: #ffffff;
+}
+
+.tabIndex {
+    font-size: 0.7rem;
+    font-weight: 700;
+    color: #818cf8;
+    opacity: 0.85;
+}
+
+.tabBtnActive .tabIndex {
+    color: #c4b5fd;
+    opacity: 1;
+}
+
+.tabLabel {
+    line-height: 1;
+}
+
+.tabProgress {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 2px;
+    background: linear-gradient(90deg, #818cf8, #c084fc);
+    transform-origin: left center;
+    animation: slideProgress 4.8s linear forwards;
+}
+
+.viewerHovered .tabProgress {
+    animation-play-state: paused;
+}
+
+@keyframes slideProgress {
+    from {
+        transform: scaleX(0);
+    }
+    to {
+        transform: scaleX(1);
+    }
+}
+
+.caption {
+    margin: 0;
+    padding: 0 0.2rem;
+    font-size: 0.84rem;
+    color: #94a3b8;
+    line-height: 1.45;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .track {
+        transition: none;
+    }
+    .tabProgress {
+        animation: none;
+        transform: scaleX(1);
+    }
+}
+
+@media (max-width: 640px) {
+    .viewer,
+    .viewerWide {
+        padding: 7px;
+        border-radius: 14px;
+    }
+
+    .stage {
+        border-radius: 9px;
+    }
+
+    .navArrow {
+        opacity: 0.85;
+        width: 28px;
+        height: 28px;
+    }
+
+    .navArrowPrev {
+        left: 6px;
+    }
+
+    .navArrowNext {
+        right: 6px;
+    }
+
+    .tabRow {
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        scrollbar-width: none;
+        padding-bottom: 2px;
+    }
+
+    .tabRow::-webkit-scrollbar {
+        display: none;
+    }
+
+    .tabBtn {
+        padding: 0.42rem 0.72rem;
+        font-size: 0.76rem;
+        flex-shrink: 0;
+    }
+
+    .caption {
+        font-size: 0.8rem;
+        text-align: left;
+    }
+}

@@ -618,7 +618,7 @@
   }
 
   .footer {
-    margin-top: 2.5rem;
+    margin-top: 0;
     padding: 2rem 1.25rem;
   }
 
@@ -631,41 +631,6 @@
   .footerLinks {
     gap: 1.25rem;
   }
-
-  /* Adjust Floating Badge size */
-  .floatingBadge {
-    /* Reset positioning for mobile */
-    left: 0;
-    /* Move to Left Border */
-    right: auto;
-    bottom: 0;
-    transform: scale(0.65);
-    transform-origin: bottom left;
-    /* Scale from left */
-    padding: 0.5rem 0.8rem;
-    width: max-content;
-    max-width: unset;
-    margin: 0;
-    pointer-events: none;
-    /* Disable interaction entirely on mobile if text selection isn't needed */
-  }
-
-  /* Disable hover movement strictly */
-  .browserWindow:hover .floatingBadge {
-    transform: scale(0.65) !important;
-    /* Force static state */
-  }
-
-  .badgeLabel {
-    font-size: 0.6rem;
-    /* Smaller label text */
-    white-space: nowrap;
-    /* Prevent "Projected" from wrapping/cropping weirdly */
-  }
-
-  .badgeValue {
-    font-size: 0.9rem;
-  }
 }
 
 @media (max-width: 480px) {
@@ -674,170 +639,60 @@
   }
 }
 
-/* --- Browser Window Hero --- */
+/* --- Dashboard Overview Showcase --- */
 .visualSection {
-  padding: 4.5rem 2rem;
+  padding: 3rem 2rem 4.5rem;
+}
+
+.overviewContainer {
+  max-width: 1120px;
+  margin: 0 auto;
+}
+
+.overviewHeader {
+  text-align: center;
+  margin-bottom: 1.75rem;
+}
+
+.overviewEyebrow {
+  display: inline-block;
+  font-size: 0.76rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  color: #a78bfa;
+  margin-bottom: 0.55rem;
+}
+
+.overviewHeading {
+  font-size: 2rem;
+  font-weight: 800;
+  color: #ffffff;
+  margin: 0;
+  letter-spacing: -0.02em;
 }
 
 @media (max-width: 640px) {
   .visualSection {
-    padding: 3rem 1rem;
+    padding: 2rem 1rem 2.5rem;
+  }
+
+  .overviewHeader {
+    margin-bottom: 1.15rem;
+  }
+
+  .overviewHeading {
+    font-size: 1.45rem;
+    line-height: 1.25;
   }
 }
-
-.browserWindow {
-  max-width: 900px;
-  margin: 0 auto;
-  position: relative;
-  transition: transform 0.5s ease;
-  transform: perspective(1000px) rotateX(2deg) translateY(0);
-  /* overflow needed to be removed to allow badge overlap */
-}
-
-.windowInner {
-  border-radius: 12px;
-  background: rgba(15, 23, 42, 0.8);
-  /* Dark Slate Frame */
-  box-shadow:
-    0 0 0 1px rgba(255, 255, 255, 0.1),
-    0 50px 100px -20px rgba(0, 0, 0, 0.6);
-  overflow: hidden;
-}
-
-.browserWindow:hover {
-  transform: perspective(1000px) rotateX(0deg) translateY(-10px);
-}
-
-.windowHeader {
-  background: #1e293b;
-  /* Slate 800 */
-  padding: 0.8rem 1rem;
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.05);
-}
-
-.windowDot {
-  width: 12px;
-  height: 12px;
-  border-radius: 50%;
-}
-
-.red {
-  background: #ef4444;
-}
-
-.yellow {
-  background: #f59e0b;
-}
-
-.green {
-  background: #10b981;
-}
-
-.addressBar {
-  margin-left: 1rem;
-  background: rgba(0, 0, 0, 0.3);
-  padding: 0.2rem 1rem;
-  border-radius: 6px;
-  color: #64748b;
-  font-size: 0.8rem;
-  font-family: monospace;
-  flex: 1;
-  text-align: center;
-}
-
-.heroImage {
-  width: 100%;
-  height: auto;
-  display: block;
-}
-
-/* --- Floating Accent Badge --- */
-.floatingBadge {
-  position: absolute;
-  bottom: 40px;
-  right: -30px;
-  background: rgba(239, 68, 68, 0.1);
-  backdrop-filter: blur(12px);
-  border: 1px solid rgba(239, 68, 68, 0.25);
-  padding: 0.65rem 1.25rem;
-  border-radius: 99px;
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  box-shadow: 0 8px 24px -4px rgba(239, 68, 68, 0.15);
-  z-index: 10;
-  transition: transform 0.3s ease;
-  font-size: 0.85rem;
-  font-weight: 600;
-  color: #fca5a5;
-  white-space: nowrap;
-}
-
-.browserWindow:hover .floatingBadge {
-  transform: translateY(-5px);
-}
-
-.badgeIconWrapper {
-  background: rgba(16, 185, 129, 0.2);
-  padding: 0.6rem;
-  border-radius: 50%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-
-
-.badgeText {
-  display: flex;
-  flex-direction: column;
-}
-
-.badgeLabel {
-  font-size: 0.7rem;
-  color: #94a3b8;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  margin-bottom: 2px;
-}
-
-.badgeValue {
-  font-size: 1.25rem;
-  font-weight: 700;
-  color: white;
-  /* Clean white for contrast */
-}
-
-.featureImageContainer {
-  margin-top: 1.5rem;
-  border-radius: 12px;
-  overflow: hidden;
-  box-shadow: 0 10px 30px -10px rgba(0, 0, 0, 0.3);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-}
-
-.featureImage {
-  width: 100%;
-  height: auto;
-  display: block;
-  transition: transform 0.5s ease;
-}
-
-.featureCard:hover .featureImage {
-  transform: scale(1.05);
-}
-
-/* Remove old Mock Dashboard UI styles (lines 271-393 replaced by this block) */
 
 .footer {
   border-top: 1px solid rgba(255, 255, 255, 0.08);
   background: rgba(15, 23, 42, 0.6);
   backdrop-filter: blur(16px);
   padding: 3rem 1.5rem;
-  margin-top: 5rem;
+  margin-top: 0;
 }
 
 .footerContainer {

@@ -116,7 +116,7 @@ export default function Sidebar({ isCollapsed, toggle, className = '', countryCo
 
     const confirmLogout = () => {
         localStorage.removeItem('token');
-        router.push('/login');
+        router.push('/');
         setLogoutModalOpen(false);
     };
 
