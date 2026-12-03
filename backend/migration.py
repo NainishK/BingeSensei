@@ -26,10 +26,10 @@ def run_migration():
             ("users", "google_id", "TEXT", "TEXT"),
             ("users", "avatar_url", "TEXT", "TEXT"),
             ("users", "preferences", "TEXT", "TEXT"),
-            ("users", "ai_allowed", "BOOLEAN DEFAULT FALSE", "BOOLEAN DEFAULT 0"),
+            ("users", "ai_allowed", "BOOLEAN DEFAULT TRUE", "BOOLEAN DEFAULT 1"),
             ("users", "ai_access_status", "TEXT DEFAULT 'none'", "TEXT DEFAULT 'none'"),
-            ("users", "ai_quota_policy", "TEXT DEFAULT 'unlimited'", "TEXT DEFAULT 'unlimited'"),
-            ("users", "ai_request_limit", "INTEGER DEFAULT 5", "INTEGER DEFAULT 5"),
+            ("users", "ai_quota_policy", "TEXT DEFAULT 'daily'", "TEXT DEFAULT 'daily'"),
+            ("users", "ai_request_limit", "INTEGER DEFAULT 2", "INTEGER DEFAULT 2"),
             ("users", "ai_usage_count", "INTEGER DEFAULT 0", "INTEGER DEFAULT 0"),
             ("users", "last_ai_usage", "TIMESTAMP WITH TIME ZONE", "DATETIME"),
 
@@ -88,7 +88,46 @@ def run_migration():
             conn.rollback()
             print(f"   Note on ix_users_google_id: {e}")
 
+        # Upgrade Postgres column defaults and transition legacy locked beta accounts to 2/day freemium tier
+        if not is_sqlite:
+            for col_default_sql in [
+                "ALTER TABLE users ALTER COLUMN ai_allowed SET DEFAULT TRUE;",
+                "ALTER TABLE users ALTER COLUMN ai_quota_policy SET DEFAULT 'daily';",
+                "ALTER TABLE users ALTER COLUMN ai_request_limit SET DEFAULT 2;",
+            ]:
+                try:
+                    conn.execute(text(col_default_sql))
+                    conn.commit()
+                except Exception as e:
+                    conn.rollback()
+                    print(f"   Note updating default ({col_default_sql}): {e}")
+
+        try:
+            upgrade_sql = text(
+                """
+                UPDATE users
+                SET ai_allowed = :allowed_val,
+                    ai_quota_policy = 'daily',
+                    ai_request_limit = 2,
+                    ai_access_status = 'none'
+                WHERE (ai_allowed = :false_val OR ai_allowed IS NULL)
+                  AND (ai_access_status IN ('none', 'requested') OR ai_access_status IS NULL)
+                  AND (ai_quota_policy = 'unlimited' OR ai_quota_policy IS NULL)
+                  AND (ai_request_limit = 5 OR ai_request_limit IS NULL)
+                """
+            )
+            res = conn.execute(
+                upgrade_sql,
+                {"allowed_val": 1 if is_sqlite else True, "false_val": 0 if is_sqlite else False},
+            )
+            conn.commit()
+            print(f"   Migrated {res.rowcount or 0} user(s) to 2/day AI tier")
+        except Exception as e:
+            conn.rollback()
+            print(f"   Note upgrading freemium AI defaults: {e}")
+
         print("Schema Migration Complete")
+    engine.dispose()
 
 if __name__ == "__main__":
     try:

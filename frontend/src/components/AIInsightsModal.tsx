@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import styles from './AIInsightsModal.module.css';
-import { Sparkles, X, TrendingUp, DollarSign, Check, XCircle, Film, RefreshCw, AlertTriangle, ExternalLink } from 'lucide-react';
+import { Sparkles, X, TrendingUp, DollarSign, Check, XCircle, Film, RefreshCw, AlertTriangle, ExternalLink, ArrowLeftRight } from 'lucide-react';
 import api from '../lib/api';
 import Link from 'next/link';
 import { AIUnifiedResponse, UserPreferences, AIRecommendation } from '../lib/types';
@@ -33,9 +33,12 @@ const AIInsightsModal: React.FC<AIInsightsModalProps> = ({ isOpen, onClose, watc
     });
     const [savingPref, setSavingPref] = useState(false);
 
-    // Access Control State
-    const [aiAllowed, setAiAllowed] = useState(false);
+    // Access & Quota Control State
+    const [aiAllowed, setAiAllowed] = useState(true);
     const [accessStatus, setAccessStatus] = useState<string>('none');
+    const [aiQuotaPolicy, setAiQuotaPolicy] = useState<string>('daily');
+    const [aiRequestLimit, setAiRequestLimit] = useState<number>(2);
+    const [aiUsageCount, setAiUsageCount] = useState<number>(0);
     const [requestingAccess, setRequestingAccess] = useState(false);
 
     // Deletion State
@@ -122,8 +125,11 @@ const AIInsightsModal: React.FC<AIInsightsModalProps> = ({ isOpen, onClose, watc
                 }
                 setPreferences(prefs);
             }
-            setAiAllowed(!!res.data.ai_allowed);
+            setAiAllowed(res.data.ai_allowed !== undefined ? !!res.data.ai_allowed : true);
             setAccessStatus(res.data.ai_access_status || 'none');
+            setAiQuotaPolicy(res.data.ai_quota_policy || 'daily');
+            setAiRequestLimit(res.data.ai_request_limit ?? 2);
+            setAiUsageCount(res.data.ai_usage_count ?? 0);
             setLastAiUsage(res.data.last_ai_usage);
 
             const subCount = res.data.subscriptions ? res.data.subscriptions.length : 0;
@@ -140,6 +146,20 @@ const AIInsightsModal: React.FC<AIInsightsModalProps> = ({ isOpen, onClose, watc
             console.error(e);
         } finally {
             setPrefsLoaded(true);
+        }
+    };
+
+    const syncQuotaStatus = async () => {
+        try {
+            const res = await api.get('/users/me/');
+            setAiAllowed(res.data.ai_allowed !== undefined ? !!res.data.ai_allowed : true);
+            setAccessStatus(res.data.ai_access_status || 'none');
+            setAiQuotaPolicy(res.data.ai_quota_policy || 'daily');
+            setAiRequestLimit(res.data.ai_request_limit ?? 2);
+            setAiUsageCount(res.data.ai_usage_count ?? 0);
+            setLastAiUsage(res.data.last_ai_usage);
+        } catch {
+            // Non-critical UI quota sync failure
         }
     };
 
@@ -167,23 +187,34 @@ const AIInsightsModal: React.FC<AIInsightsModalProps> = ({ isOpen, onClose, watc
                 return;
             }
 
-            if (payload && (payload.picks || payload.strategy)) {
+            const hasNewContent = Boolean(
+                payload &&
+                ((payload.picks && payload.picks.length > 0) || (payload.strategy && payload.strategy.length > 0))
+            );
+
+            if (hasNewContent && payload) {
                 commitData(payload);
                 setLastAiUsage(new Date().toISOString());
                 const countrySaved = payload.country || userCountry;
                 if (payload.warning !== 'AI_QUOTA_EXCEEDED') {
                     writeLocalInsights(userIdRef.current, countrySaved, payload);
                 }
+                if (force || !hasExistingData) {
+                    syncQuotaStatus();
+                }
             } else if (!hasExistingData) {
                 setError("AI returned incomplete data. Please try again.");
             } else if (!silent) {
-                setError("Could not update insights right now. Showing your previous results.");
+                setError("Could not refresh insights right now. Keeping your previous results.");
             }
         } catch (e: any) {
             if (reqId !== requestSeqRef.current) return;
             console.error(e);
             if (silent && hasExistingData) {
                 return;
+            }
+            if (e.response?.status === 429) {
+                syncQuotaStatus();
             }
             let msg = "Failed to generate insights. AI might be busy.";
 
@@ -326,16 +357,25 @@ const AIInsightsModal: React.FC<AIInsightsModalProps> = ({ isOpen, onClose, watc
                 setAccessStatus('requested');
             } else if (res.data.status === 'approved') {
                 setAiAllowed(true);
+                setAccessStatus('approved');
+                syncQuotaStatus();
+            } else if (res.data.status === 'rejected') {
+                setAccessStatus('rejected');
             }
         } catch (e) {
             console.error(e);
-            alert("Failed to request access.");
+            alert("Failed to submit limit request.");
         } finally {
             setRequestingAccess(false);
         }
     };
 
     if (!isOpen) return null;
+
+    const isUnlimitedQuota = aiQuotaPolicy === 'unlimited';
+    const remainingRefreshes = isUnlimitedQuota ? null : Math.max(0, aiRequestLimit - aiUsageCount);
+    const isDailyLimitReached = !isUnlimitedQuota && aiUsageCount >= aiRequestLimit;
+    const isLimitWarning = Boolean(data?.warning && data.warning.toLowerCase().includes('daily ai'));
 
     return (
         <>
@@ -371,22 +411,48 @@ const AIInsightsModal: React.FC<AIInsightsModalProps> = ({ isOpen, onClose, watc
                             <button
                                 className={`${styles.tabBtn} ${styles.refreshTab}`}
                                 onClick={() => handleGenerate(true)}
-                                disabled={!hasData || loading || refreshing}
-                                title={loading || refreshing ? 'Refreshing Intelligence...' : 'Refresh Intelligence'}
-                                style={{ opacity: loading || refreshing ? 0.7 : 1, cursor: loading || refreshing ? 'not-allowed' : 'pointer' }}
+                                disabled={!hasData || loading || refreshing || isDailyLimitReached}
+                                title={
+                                    isDailyLimitReached
+                                        ? `Daily limit reached (${aiUsageCount}/${aiRequestLimit} used today)`
+                                        : loading || refreshing
+                                            ? 'Refreshing Intelligence...'
+                                            : 'Refresh Intelligence'
+                                }
+                                style={{
+                                    opacity: loading || refreshing || isDailyLimitReached ? 0.55 : 1,
+                                    cursor: loading || refreshing || isDailyLimitReached ? 'not-allowed' : 'pointer'
+                                }}
                             >
                                 <RefreshCw size={18} className={loading || refreshing ? styles.spin : ''} />
                                 {(loading || refreshing) && <span style={{ marginLeft: '6px', fontSize: '0.9rem' }}>Refreshing...</span>}
                             </button>
-                            <Link
-                                href="/profile"
-                                className={`${styles.tabBtn} ${styles.profileTab}`}
-                                style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: '0.4rem', textDecoration: 'none', fontSize: '0.82rem', opacity: 0.75 }}
-                                onClick={onClose}
-                                title="Edit viewing preferences"
-                            >
-                                <ExternalLink size={14} /> Preferences
-                            </Link>
+                            <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
+                                {isUnlimitedQuota ? (
+                                    <span
+                                        className={`${styles.quotaChip} ${styles.quotaChipUnlimited}`}
+                                        title="Unlimited AI refreshes enabled on your account"
+                                    >
+                                        <Sparkles size={12} /> Unlimited
+                                    </span>
+                                ) : (
+                                    <span
+                                        className={`${styles.quotaChip} ${isDailyLimitReached ? styles.quotaChipExhausted : ''}`}
+                                        title={`AI refreshes reset daily (${aiUsageCount}/${aiRequestLimit} used today)`}
+                                    >
+                                        {remainingRefreshes}/{aiRequestLimit} {aiQuotaPolicy === 'daily' ? 'left today' : 'left'}
+                                    </span>
+                                )}
+                                <Link
+                                    href="/profile"
+                                    className={`${styles.tabBtn} ${styles.profileTab}`}
+                                    style={{ marginLeft: 0, display: 'flex', alignItems: 'center', gap: '0.4rem', textDecoration: 'none', fontSize: '0.82rem', opacity: 0.75 }}
+                                    onClick={onClose}
+                                    title="Edit viewing preferences"
+                                >
+                                    <ExternalLink size={14} /> Preferences
+                                </Link>
+                            </div>
                         </div>
                     )}
 
@@ -421,10 +487,34 @@ const AIInsightsModal: React.FC<AIInsightsModalProps> = ({ isOpen, onClose, watc
                                     </div>
                                 )}
 
-                                {data && data.warning && (
+                                {data && data.warning && !isLimitWarning && (
                                     <div className={styles.warningState}>
                                         <AlertTriangle size={20} />
                                         <span>{data.warning}</span>
+                                    </div>
+                                )}
+
+                                {aiAllowed && isDailyLimitReached && (
+                                    <div className={styles.quotaBanner}>
+                                        <div className={styles.quotaBannerText}>
+                                            <AlertTriangle size={18} />
+                                            <span>
+                                                Daily AI limit reached ({aiUsageCount}/{aiRequestLimit} refreshes used today). Your cached insights stay available until tomorrow.
+                                            </span>
+                                        </div>
+                                        {accessStatus === 'requested' ? (
+                                            <button disabled className={styles.requestLimitBtn}>
+                                                <Check size={14} /> Higher Limit Requested
+                                            </button>
+                                        ) : (
+                                            <button
+                                                className={styles.requestLimitBtn}
+                                                onClick={handleRequestAccess}
+                                                disabled={requestingAccess}
+                                            >
+                                                {requestingAccess ? 'Requesting...' : 'Request Higher Limit'}
+                                            </button>
+                                        )}
                                     </div>
                                 )}
 
@@ -441,27 +531,35 @@ const AIInsightsModal: React.FC<AIInsightsModalProps> = ({ isOpen, onClose, watc
                                             <Sparkles size={48} color="#7c3aed" />
                                         </div>
                                         <h2 className={styles.stateTitle}>
-                                            {accessStatus === 'requested' ? 'Access Requested' : 'Private Beta Access'}
+                                            {accessStatus === 'rejected'
+                                                ? 'AI Access Disabled'
+                                                : accessStatus === 'requested'
+                                                    ? 'Access Requested'
+                                                    : 'AI Access Restricted'}
                                         </h2>
                                         <p className={styles.stateDescription}>
-                                            {accessStatus === 'requested'
-                                                ? "You've been added to the waitlist. We'll notify you when your profile is ready for analysis."
-                                                : "The AI Intelligence Center is currently in private beta. Request access to unlock personalized recommendations and spending strategy."}
+                                            {accessStatus === 'rejected'
+                                                ? 'AI access is currently disabled for your account.'
+                                                : accessStatus === 'requested'
+                                                    ? "Your request is pending review. We'll notify you once approved."
+                                                    : "AI access is currently restricted on this account. Request access to unlock personalized recommendations and spending strategy."}
                                         </p>
 
-                                        {accessStatus === 'requested' ? (
-                                            <button disabled className={styles.saveBtn} style={{ background: '#e5e7eb', color: '#6b7280', cursor: 'default' }}>
-                                                <Check size={18} style={{ marginRight: '8px' }} /> Request Pending
-                                            </button>
-                                        ) : (
-                                            <button
-                                                className={styles.saveBtn}
-                                                onClick={handleRequestAccess}
-                                                disabled={requestingAccess}
-                                                style={{ background: '#7c3aed', border: 'none', color: 'white' }}
-                                            >
-                                                {requestingAccess ? 'Processing...' : 'Request Access'}
-                                            </button>
+                                        {accessStatus !== 'rejected' && (
+                                            accessStatus === 'requested' ? (
+                                                <button disabled className={styles.saveBtn} style={{ background: '#e5e7eb', color: '#6b7280', cursor: 'default' }}>
+                                                    <Check size={18} style={{ marginRight: '8px' }} /> Request Pending
+                                                </button>
+                                            ) : (
+                                                <button
+                                                    className={styles.saveBtn}
+                                                    onClick={handleRequestAccess}
+                                                    disabled={requestingAccess}
+                                                    style={{ background: '#7c3aed', border: 'none', color: 'white' }}
+                                                >
+                                                    {requestingAccess ? 'Processing...' : 'Request Access'}
+                                                </button>
+                                            )
                                         )}
                                     </div>
                                 ) : (
@@ -570,22 +668,60 @@ const AIInsightsModal: React.FC<AIInsightsModalProps> = ({ isOpen, onClose, watc
                                                 {data && (
                                                     <div className={`${styles.strategyWrapper} ${(loading || refreshing) ? styles.strategyDimmed : ''}`}>
                                                         <div className={styles.strategyList}>
-                                                            {data.strategy.map((item, idx) => (
-                                                                <div key={idx} className={styles.strategyCard}>
-                                                                    <div className={`${styles.strategyIcon} ${item.action === 'Add' ? styles.iconAdd : styles.iconCancel}`}>
-                                                                        {item.action === 'Add' ? <Check size={24} /> : <XCircle size={24} />}
+                                                            {data.strategy.map((item, idx) => {
+                                                                const currencySymbols: Record<string, string> = {
+                                                                    USD: '$', INR: '₹', GBP: '£', EUR: '€', CAD: '$', AUD: '$',
+                                                                    JPY: '¥', SGD: 'S$', PHP: '₱', NZD: 'NZ$', BRL: 'R$', MXN: '$',
+                                                                };
+                                                                const itemSymbol = (item.currency && currencySymbols[item.currency]) || currencySymbol;
+                                                                const cycleSuffix = item.billing_cycle === 'yearly' ? '/yr' : '/mo';
+                                                                const iconClass =
+                                                                    item.action === 'Add'
+                                                                        ? styles.iconAdd
+                                                                        : item.action === 'Replace'
+                                                                            ? styles.iconReplace
+                                                                            : item.action === 'Switch Plan'
+                                                                                ? styles.iconOptimize
+                                                                                : styles.iconCancel;
+                                                                const cardTitle =
+                                                                    item.action === 'Replace' && item.replace_with
+                                                                        ? `Replace ${item.service} with ${item.replace_with}`
+                                                                        : item.action === 'Switch Plan'
+                                                                            ? `Switch ${item.service} Plan`
+                                                                            : `${item.action} ${item.service}`;
+
+                                                                return (
+                                                                    <div key={idx} className={styles.strategyCard}>
+                                                                        <div className={`${styles.strategyIcon} ${iconClass}`}>
+                                                                            {item.action === 'Add' ? (
+                                                                                <Check size={24} />
+                                                                            ) : item.action === 'Replace' ? (
+                                                                                <ArrowLeftRight size={22} />
+                                                                            ) : item.action === 'Switch Plan' ? (
+                                                                                <TrendingUp size={22} />
+                                                                            ) : (
+                                                                                <XCircle size={24} />
+                                                                            )}
+                                                                        </div>
+                                                                        <div className={styles.strategyContent}>
+                                                                            <h4 className={styles.strategyTitle}>{cardTitle}</h4>
+                                                                            <p className={styles.strategyReason}>{item.reason}</p>
+                                                                            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem' }}>
+                                                                                {item.savings && item.savings > 0 && item.action !== 'Add' && (
+                                                                                    <span className={styles.savingsTag} style={{ color: '#166534', background: '#dcfce7', borderColor: '#86efac' }}>
+                                                                                        Save {itemSymbol}{item.savings}{cycleSuffix}
+                                                                                    </span>
+                                                                                )}
+                                                                                {item.estimated_cost && item.estimated_cost > 0 && (item.action === 'Add' || item.action === 'Replace') && (
+                                                                                    <span className={styles.costTag}>
+                                                                                        Plan from {itemSymbol}{item.estimated_cost}{cycleSuffix}
+                                                                                    </span>
+                                                                                )}
+                                                                            </div>
+                                                                        </div>
                                                                     </div>
-                                                                    <div className={styles.strategyContent}>
-                                                                        <h4 className={styles.strategyTitle}>{item.action} {item.service}</h4>
-                                                                        <p className={styles.strategyReason}>{item.reason}</p>
-                                                                        {item.savings && item.action === 'Cancel' && (
-                                                                            <span className={styles.savingsTag} style={{ color: '#166534', background: '#dcfce7', borderColor: '#86efac' }}>
-                                                                                Save {currencySymbol}{item.savings}{item.billing_cycle === 'yearly' ? '/yr' : '/mo'}
-                                                                            </span>
-                                                                        )}
-                                                                    </div>
-                                                                </div>
-                                                            ))}
+                                                                );
+                                                            })}
                                                             {data.strategy.length === 0 && (
                                                                 <div style={{ textAlign: 'center', padding: '2rem', color: '#6b7280' }}>
                                                                     <Check size={48} style={{ display: 'block', margin: '0 auto 1rem auto', color: '#10b981' }} />

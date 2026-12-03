@@ -144,6 +144,12 @@ PROVIDER_CANONICAL_NAMES = {
     "hbo max": "Max",
     "sony liv": "SonyLIV",
     "sonyliv": "SonyLIV",
+    "movistar+": "Movistar Plus+",
+    "movistar plus": "Movistar Plus+",
+    "wow": "WOW (Sky Deutschland)",
+    "rtl+": "RTL+",
+    "canal+": "Canal+",
+    "videoland": "Videoland",
     "lionsgate play": "Lionsgate Play",
     "lionsgate play amazon channel": "Lionsgate Play",
     "lionsgate play apple tv channel": "Lionsgate Play",
@@ -205,6 +211,10 @@ def canonicalize_provider_name(provider_name: str, country: str = "US") -> str:
     if not provider_name:
         return ""
     raw_lower = provider_name.strip().lower()
+    if country == "IT" and raw_lower in {"now", "now tv", "now italy"}:
+        return "NOW Italy"
+    if country == "GB" and raw_lower in {"now", "now tv", "now (sky)"}:
+        return "NOW (Sky)"
     if country != "IN" and raw_lower in {"disney plus", "disney+"}:
         return "Disney+"
     if country != "IN" and raw_lower in {"disney+ hotstar", "hotstar"}:

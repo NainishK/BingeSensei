@@ -39,15 +39,17 @@ def _call_gemini_rest(prompt: str, model_name: str = "gemini-1.5-flash"):
     if not settings.GEMINI_API_KEY:
         return None
         
-    # Fallback Chain: Use validated models from user's environment
+    # Fallback Chain: Prioritizes active high-limit 3.x/4.x models verified against AI Studio quotas
+    # Combined quota: ~1,100 Gemini RPD + 14.4K Gemma 4 31B RPD (drops 0/0 dead models)
     candidates = [
-        "gemini-3.1-flash-lite",  # Primary: Extremely fast 3.1 lite model, robust quota
-        "gemini-2.5-flash-lite",  # Secondary: Stable 2.5 lite model, robust quota
-        "gemini-2.5-flash",       # Tertiary: Standard flash model
-        "gemini-3.5-flash",       # Backup: Ultra-fast 3.5 flash
-        "gemini-2.0-flash",       # Fallback
-        "gemini-2.0-flash-lite",  # Fallback
-        "gemini-pro-latest"       # Last Resort
+        "gemini-3.5-flash-lite",  # Primary: 15 RPM, 250K TPM, 500 RPD
+        "gemini-3.1-flash-lite",  # Secondary: 15 RPM, 250K TPM, 500 RPD
+        "gemini-3.8-flash",       # Tier 3: 5 RPM, 250K TPM, 20 RPD
+        "gemini-4-hydrogen",      # Tier 4: 5 RPM, 250K TPM, 20 RPD (flagship quality)
+        "gemini-3.6-flash",       # Tier 5: 5 RPM, 250K TPM, 20 RPD
+        "gemini-3-flash-preview", # Tier 6: 5 RPM, 250K TPM, 20 RPD
+        "gemini-2.5-flash-lite",  # Tier 7: 10 RPM, 250K TPM, 20 RPD
+        "gemma-4-31b-it",         # High-volume reserve: 30 RPM, 16K TPM, 14.4K RPD
     ]
     
     # Remove duplicates while preserving order
@@ -69,8 +71,12 @@ def _call_gemini_rest(prompt: str, model_name: str = "gemini-1.5-flash"):
         
         try:
             logger.info(f"Attempting AI Generation with model: {model}...")
+            # Enforce strict JSON output on Gemini models (skip on Gemma where schema mime is unsupported)
+            req_payload = dict(data)
+            if not model.startswith("gemma"):
+                req_payload["generationConfig"] = {"responseMimeType": "application/json"}
             # Set timeout to 45s to allow sufficient time for large JSON payload generation
-            response = requests.post(url, headers=headers, json=data, timeout=45)
+            response = requests.post(url, headers=headers, json=req_payload, timeout=45)
             
             if response.status_code == 200:
                 logger.info(f"Success with model: {model}")
@@ -78,6 +84,9 @@ def _call_gemini_rest(prompt: str, model_name: str = "gemini-1.5-flash"):
             elif response.status_code == 429:
                 logger.warning(f"Quota Exceeded (429) on {model}. Trying next...")
                 last_error = f"429 Quota Exceeded on {model}"
+            elif response.status_code == 503:
+                logger.warning(f"Temporary High Demand (503) on {model}. Trying next...")
+                last_error = f"503 High Demand on {model}"
             elif response.status_code == 404:
                 logger.warning(f"Model Not Found (404): {model}. Trying next...")
                 last_error = f"404 Not Found: {model}"
@@ -100,6 +109,37 @@ def _call_gemini_rest(prompt: str, model_name: str = "gemini-1.5-flash"):
              raise Exception("Gemini 429: Resource Exhausted (All Models)")
         raise Exception(f"AI Generation Failed (All Models used). Last Error: {last_error}")
         
+    return None
+
+
+def _extract_ai_json(response_data: dict) -> dict | None:
+    """Extract and parse the JSON object from Gemini/Gemma response parts (skipping thought parts)."""
+    candidates = response_data.get("candidates") or []
+    if not candidates:
+        return None
+    parts = (candidates[0].get("content") or {}).get("parts") or []
+    non_thought_texts = [
+        p.get("text", "") for p in parts if isinstance(p, dict) and p.get("text") and not p.get("thought")
+    ]
+    all_texts = non_thought_texts or [p.get("text", "") for p in parts if isinstance(p, dict) and p.get("text")]
+    raw_text = "\n".join(all_texts).strip()
+    if not raw_text:
+        return None
+
+    logger.info(f"AI Response Raw: {raw_text[:500]}")
+    cleaned = re.sub(r"^```(?:json)?\s*|\s*```$", "", raw_text, flags=re.MULTILINE).strip()
+    try:
+        parsed = json.loads(cleaned)
+        return parsed if isinstance(parsed, dict) else None
+    except Exception:
+        start = cleaned.find("{")
+        end = cleaned.rfind("}")
+        if start != -1 and end > start:
+            try:
+                parsed = json.loads(cleaned[start : end + 1])
+                return parsed if isinstance(parsed, dict) else None
+            except Exception:
+                return None
     return None
 
 
@@ -211,12 +251,20 @@ def _extract_taste_profile(watchlist_seeds: list[dict] | None, preferences: dict
     sorted_genres = sorted(fav_genres.items(), key=lambda x: x[1], reverse=True)
     top_genre_ids = [gid for gid, _ in sorted_genres[:4]]
 
+    viewing_style = str(preferences.get("viewing_style") or "").lower().strip()
+    preferred_media = None
+    if "cinematic" in viewing_style:
+        preferred_media = "movie"
+    elif "binge" in viewing_style or "weekly" in viewing_style:
+        preferred_media = "tv"
+
     return {
         "fav_genres": fav_genres,
         "top_genre_ids": top_genre_ids,
         "pref_langs": pref_langs,
         "explicit_lang_pref": explicit_lang_pref,
         "top_seeds": top_seeds,
+        "preferred_media": preferred_media,
     }
 
 
@@ -244,6 +292,7 @@ def _build_regional_candidate_pools(
     not_on_subs: list[str],
     country: str,
     coverage_summary: dict | None,
+    excluded_norm_titles: set[str] | None = None,
 ):
     """
     Build regionally verified TMDB candidate pools for `country`:
@@ -253,11 +302,13 @@ def _build_regional_candidate_pools(
     import concurrent.futures
     import math
 
+    excluded_norm_titles = excluded_norm_titles or set()
     taste = _extract_taste_profile(watchlist_seeds, preferences, banned_genre_ids)
     fav_genres = taste["fav_genres"]
     top_genre_ids = taste["top_genre_ids"]
     pref_langs = taste["pref_langs"]
     top_seeds = taste["top_seeds"]
+    preferred_media = taste.get("preferred_media")
 
     raw_candidates: dict[tuple[str, int], dict] = {}
     gap_candidates: dict[tuple[str, int], dict] = {}
@@ -267,6 +318,9 @@ def _build_regional_candidate_pools(
         if not tid or not item_dict.get("poster_path"):
             return False
         if tid in watchlist_ids or str(tid) in ignored_ids:
+            return False
+        norm_t = _norm_title_key(item_dict.get("title") or item_dict.get("name") or "")
+        if norm_t and norm_t in excluded_norm_titles:
             return False
         rating = float(item_dict.get("vote_average") or 0.0)
         votes = int(item_dict.get("vote_count") or 0)
@@ -300,11 +354,21 @@ def _build_regional_candidate_pools(
         bayes = ((r * v) + (7.0 * 150.0)) / (v + 150.0)
         return (bayes * 10.0) + min(math.log1p(pop) * 3.5, 14.0)
 
-    def _discover_for_service(sub_name: str, m_type: str, sort_by: str, genres_pipe: str | None = None, min_rating: float = 6.8):
+    def _discover_for_service(
+        sub_name: str,
+        m_type: str,
+        sort_by: str,
+        genres_pipe: str | None = None,
+        min_rating: float = 6.8,
+        lang_pipe: str | None = None,
+    ):
         p_ids_set = provider_utils.get_provider_ids_for_service(sub_name)
         if not p_ids_set:
             return []
         min_vc = 150 if sort_by == "vote_average.desc" else 60
+        extra = {"with_watch_monetization_types": "flatrate"}
+        if lang_pipe:
+            extra["with_original_language"] = lang_pipe
         try:
             res = tmdb_client.discover_media(
                 m_type,
@@ -314,7 +378,7 @@ def _build_regional_candidate_pools(
                 min_vote_average=min_rating,
                 with_watch_providers="|".join(sorted(p_ids_set)),
                 watch_region=country,
-                extra_params={"with_watch_monetization_types": "flatrate"},
+                extra_params=extra,
             )
             return [(sub_name, m_type, r) for r in (res.get("results") or [])[:10]]
         except Exception:
@@ -344,6 +408,7 @@ def _build_regional_candidate_pools(
 
     sub_names = [s.get("name", "") for s in active_sub_objs if s.get("name")][:6]
     genre_filter = "|".join(str(g) for g in top_genre_ids[:3]) if top_genre_ids else None
+    lang_filter = "|".join(sorted(pref_langs)) if (taste["explicit_lang_pref"] and pref_langs) else None
 
     seed_recs_raw = []
     with concurrent.futures.ThreadPoolExecutor(max_workers=8) as executor:
@@ -351,7 +416,10 @@ def _build_regional_candidate_pools(
         for sn in sub_names:
             sub_futures.append(executor.submit(_discover_for_service, sn, "tv", "popularity.desc"))
             sub_futures.append(executor.submit(_discover_for_service, sn, "movie", "popularity.desc"))
-            if genre_filter:
+            if lang_filter:
+                sub_futures.append(executor.submit(_discover_for_service, sn, "tv", "popularity.desc", genre_filter, 6.7, lang_filter))
+                sub_futures.append(executor.submit(_discover_for_service, sn, "movie", "popularity.desc", genre_filter, 6.7, lang_filter))
+            elif genre_filter:
                 sub_futures.append(executor.submit(_discover_for_service, sn, "tv", "vote_average.desc", genre_filter, 7.2))
 
         gap_futures = []
@@ -433,10 +501,14 @@ def _build_regional_candidate_pools(
     local_in_langs = {"hi", "ta", "te", "ml", "kn", "mr", "bn"}
     for cand in raw_candidates.values():
         genre_bonus = sum(fav_genres.get(g, 0.0) for g in cand["genre_ids"])
-        lang_bonus = 8.0 if cand["original_language"] in pref_langs else 0.0
+        if taste["explicit_lang_pref"] and pref_langs:
+            lang_bonus = 18.0 if cand["original_language"] in pref_langs else -12.0
+        else:
+            lang_bonus = 8.0 if cand["original_language"] in pref_langs else 0.0
         region_bonus = 5.0 if (country == "IN" and cand["original_language"] in local_in_langs and not taste["explicit_lang_pref"]) else 0.0
+        media_bonus = 6.0 if (preferred_media and cand["media_type"] == preferred_media) else 0.0
         seed_bonus = 20.0 if cand.get("seed_title") else 0.0
-        cand["_score"] = _bayesian_quality(cand) + seed_bonus + min(genre_bonus * 2.5, 25.0) + lang_bonus + region_bonus
+        cand["_score"] = _bayesian_quality(cand) + seed_bonus + min(genre_bonus * 2.5, 25.0) + lang_bonus + region_bonus + media_bonus
         cand["genre_labels"] = ", ".join(_GENRE_NAME_MAP[g] for g in cand["genre_ids"][:3] if g in _GENRE_NAME_MAP) or "Acclaimed"
         cand["service"] = cand["matched_subs"][0]
 
@@ -513,9 +585,26 @@ def generate_unified_insights(user_history: list, user_ratings: list, active_sub
     from datetime import datetime
     current_date = datetime.now().strftime("%B %Y")
 
-    # Context
-    history_text = "\n".join([f"- {h['title']} ({h['status']})" for h in user_history[-25:]])
+    # Context: prioritize recent, watching, dropped, and rated entries; include compact exclusion index for longer lists
+    prioritized_history = sorted(
+        user_history or [],
+        key=lambda h: (0 if (h.get("status") in ("watching", "dropped")) else 1),
+    )
+    history_text = "\n".join([f"- {h['title']} ({h['status']})" for h in prioritized_history[:40]])
+    remaining_excluded = [h["title"] for h in prioritized_history[40:150] if h.get("title")]
+    if remaining_excluded:
+        history_text += f"\n- Also on watchlist/dropped (DO NOT recommend): {', '.join(remaining_excluded)}"
     ratings_text = "\n".join([f"- {r['title']}: {r['rating']}/10" for r in user_ratings])
+
+    excluded_norm_titles: set[str] = {
+        _norm_title_key(t)
+        for t in (
+            [h.get("title", "") for h in (user_history or [])]
+            + [d.get("title", "") for d in (dropped_history or [])]
+            + list(ignored_titles or [])
+        )
+        if _norm_title_key(t)
+    }
     # Parse active_subs (Handle both string list and rich object list) - deduplicate by name
     seen_sub_names = set()
     deduped_subs = []
@@ -525,7 +614,7 @@ def generate_unified_insights(user_history: list, user_ratings: list, active_sub
                 seen_sub_names.add(s['name'])
                 deduped_subs.append(s)
         subs_text = ", ".join([
-            f"{s['name']} ({currency} {s.get('cost', '')}/{s.get('billing', 'monthly')})" if s.get('cost') else s['name']
+            f"{s['name']} ({s.get('currency') or currency} {s.get('cost', '')}/{s.get('billing', 'monthly')})" if s.get('cost') else s['name']
             for s in deduped_subs
         ])
     else:
@@ -535,10 +624,14 @@ def generate_unified_insights(user_history: list, user_ratings: list, active_sub
                 deduped_subs.append(s)
         subs_text = ", ".join(deduped_subs)
     
-    # Build regional list of well-known streaming services the user does NOT have
+    # Regional OTT services covering all 16 supported countries, merged with live DB regional catalog
     regional_services_map = {
         'GB': ["NOW (Sky)", "BBC iPlayer", "ITVX Premium", "Disney+", "Apple TV+", "Paramount+", "Netflix"],
-        'DE': ["WOW (Sky Deutschland)", "RTL+", "Joyn PLUS+", "Disney+", "Apple TV+", "Netflix"],
+        'DE': ["WOW (Sky Deutschland)", "RTL+", "Joyn PLUS+", "Disney+", "Apple TV+", "Netflix", "Amazon Prime Video"],
+        'FR': ["Canal+", "Disney+", "Amazon Prime Video", "Netflix", "Apple TV+", "Crunchyroll"],
+        'ES': ["Movistar Plus+", "Disney+", "Amazon Prime Video", "Netflix", "Apple TV+", "Crunchyroll"],
+        'IT': ["NOW Italy", "Disney+", "Amazon Prime Video", "Netflix", "Apple TV+", "Crunchyroll"],
+        'NL': ["Videoland", "Disney+", "Amazon Prime Video", "Netflix", "Apple TV+", "Crunchyroll"],
         'CA': ["Crave", "Sportsnet+", "TSN+", "Disney+", "Apple TV+", "Netflix"],
         'AU': ["BINGE", "Stan", "Kayo Sports", "Disney+", "Apple TV+", "Netflix"],
         'JP': ["U-NEXT", "Hulu Japan", "Abema Premium", "Disney+", "Apple TV+", "Netflix"],
@@ -547,10 +640,22 @@ def generate_unified_insights(user_history: list, user_ratings: list, active_sub
         'NZ': ["Neon", "TVNZ+", "Disney+", "Apple TV+", "Netflix"],
         'BR': ["Globoplay", "Max", "Disney+", "Apple TV+", "Netflix"],
         'MX': ["ViX Premium", "Max", "Disney+", "Apple TV+", "Netflix"],
-        'IN': ["JioHotstar", "Apple TV+", "SonyLIV", "Lionsgate Play", "Zee5", "MUBI", "Amazon Prime Video", "Netflix", "Crunchyroll"],
+        'IN': ["JioHotstar", "Apple TV+", "SonyLIV", "Lionsgate Play", "Zee5", "MUBI", "Discovery+", "Hoichoi", "Sun NXT", "Amazon Prime Video", "Netflix", "Crunchyroll"],
         'US': ["Hulu", "Max", "Paramount+", "Peacock", "Disney+", "Apple TV+", "Netflix"]
     }
-    all_known_services = regional_services_map.get(country, regional_services_map['US'])
+    db_regional_otts = (coverage_summary.get("regional_ott_names") or []) if coverage_summary else []
+    if country in regional_services_map:
+        all_known_services = list(regional_services_map[country])
+    elif db_regional_otts:
+        # Newly added region not yet in hardcoded map: rely on live DB regional catalog instead of US defaults
+        all_known_services = list(db_regional_otts)
+    else:
+        all_known_services = list(regional_services_map['US'])
+
+    for db_svc in db_regional_otts:
+        if db_svc and not any(provider_utils.match_provider_to_service(None, db_svc, k) for k in all_known_services):
+            all_known_services.append(db_svc)
+
     not_on_subs = [
         svc for svc in all_known_services
         if not any(provider_utils.match_provider_to_service(None, svc, active) for active in seen_sub_names)
@@ -565,22 +670,81 @@ def generate_unified_insights(user_history: list, user_ratings: list, active_sub
     coverage_context_lines = []
     if coverage_summary:
         total_spend = coverage_summary.get("total_monthly_cost", 0)
-        target_budget = preferences.get("target_budget")
-        coverage_context_lines.append(f"- Verified Total Monthly OTT Spend: {currency} {total_spend}/mo" + (f" (Target Budget: {currency} {target_budget}/mo)" if target_budget else ""))
-        active_cov = coverage_summary.get("active_sub_coverage") or {}
-        if active_cov:
-            cov_parts = [
-                f"{svc}: {info['active_unwatched_count']} unwatched ({info['total_covered']} total covered), cost {currency} {info['cost']}/{info['billing_cycle']}"
-                for svc, info in active_cov.items()
-            ]
-            coverage_context_lines.append("- Verified Active Subscription Watchlist Usage:\n  " + "\n  ".join(cov_parts))
+        target_budget = coverage_summary.get("target_budget") or preferences.get("target_budget")
+        target_curr = coverage_summary.get("target_currency") or preferences.get("target_currency") or currency
+        budget_note = f" (Target Budget: {target_curr} {target_budget}/mo)" if target_budget else ""
+        if coverage_summary.get("mixed_currency"):
+            budget_note += " [Note: Some active subscriptions use a different billing currency; always match each plan's stated currency]"
+        coverage_context_lines.append(f"- Verified Total Monthly OTT Spend: {currency} {total_spend}/mo{budget_note}")
+
+        active_detail = coverage_summary.get("active_services_detail") or []
+        if active_detail:
+            detail_parts = []
+            for d in active_detail:
+                sub_curr = d.get("currency") or currency
+                cph_str = f", {sub_curr} {d['cost_per_hour']}/hr" if d.get("cost_per_hour") is not None else ""
+                due_str = f", {d['billing_status']}" if d.get("billing_status") in ("renewal_due", "due_soon") else ""
+                plans = d.get("available_plans") or []
+                plans_str = ""
+                if plans:
+                    plans_str = " | Regional Plans: " + ", ".join(
+                        f"{p['name']} ({p['currency']} {p['cost']}/{p['billing_cycle']})" for p in plans[:3]
+                    )
+                detail_parts.append(
+                    f"{d['name']}: {d['active_unwatched_count']} unwatched ({d['total_covered']} total, {d['total_hours']}h), "
+                    f"Value Score {d['value_score']}/100, paying {sub_curr} {d['cost']}/{d['billing_cycle']} ({sub_curr} {d['monthly_cost']}/mo{cph_str}{due_str}){plans_str}"
+                )
+            coverage_context_lines.append("- Verified Active Subscription Value & Plans:\n  " + "\n  ".join(detail_parts))
+        else:
+            active_cov = coverage_summary.get("active_sub_coverage") or {}
+            if active_cov:
+                cov_parts = [
+                    f"{svc}: {info['active_unwatched_count']} unwatched ({info['total_covered']} total covered), cost {currency} {info['cost']}/{info['billing_cycle']}"
+                    for svc, info in active_cov.items()
+                ]
+                coverage_context_lines.append("- Verified Active Subscription Watchlist Usage:\n  " + "\n  ".join(cov_parts))
+
         top_gaps = coverage_summary.get("top_unsubscribed_services") or []
         if top_gaps:
-            gap_parts = [
-                f"{g['name']}: covers {g['count']} unwatched watchlist titles ({', '.join(g.get('titles', [])[:3])})"
-                for g in top_gaps[:4]
-            ]
+            gap_parts = []
+            for g in top_gaps[:5]:
+                cp = g.get("cheapest_plan")
+                price_str = (
+                    f", plan {cp['currency']} {cp['cost']}/{cp['billing_cycle']}" if cp else ""
+                )
+                val_str = f", Value Score {g['value_score']}/100" if g.get("value_score") is not None else ""
+                hrs_str = f" / {g['est_hours']}h" if g.get("est_hours") else ""
+                gap_parts.append(
+                    f"{g['name']}: covers {g['count']} unwatched watchlist titles{hrs_str} ({', '.join(g.get('titles', [])[:3])}){price_str}{val_str}"
+                )
             coverage_context_lines.append("- Verified Unsubscribed Services Covering Watchlist Gaps:\n  " + "\n  ".join(gap_parts))
+
+        reg_plans = coverage_summary.get("regional_catalog_plans") or {}
+        unsub_catalog_prices = [
+            f"{svc} ({p['currency']} {p['cost']}/{p['billing_cycle']})"
+            for svc, p in reg_plans.items()
+            if not any(provider_utils.match_provider_to_service(None, svc, active) for active in seen_sub_names)
+        ]
+        if unsub_catalog_prices:
+            coverage_context_lines.append(f"- Regional Standalone Entry Plan Prices ({country}): {', '.join(unsub_catalog_prices[:10])}")
+
+        swaps = coverage_summary.get("value_swap_candidates") or []
+        if swaps:
+            swap_parts = [
+                f"Replace {sw['replace_service']} ({sw['currency']} {sw['replace_monthly']}/mo, Value {sw['replace_value_score']}/100, {sw['replace_unwatched']} unwatched) "
+                f"-> {sw['with_service']} ({sw['currency']} {sw['with_monthly']}/mo, Value {sw['with_value_score']}/100, {sw['with_unwatched']} unwatched / {sw['with_hours']}h, net monthly diff {sw['currency']} {sw['net_monthly_savings']:+.2f})"
+                for sw in swaps
+            ]
+            coverage_context_lines.append("- Verified Value-Swap Candidates:\n  " + "\n  ".join(swap_parts))
+
+        downgrades = coverage_summary.get("plan_downgrade_candidates") or []
+        if downgrades:
+            dg_parts = [
+                f"{dg['service']}: paying {dg['currency']} {dg['current_monthly']}/mo vs {dg['target_plan']} plan ({dg['currency']} {dg['target_cost']}/{dg['target_billing']} = {dg['currency']} {dg['target_monthly_equiv']}/mo, saves ~{dg['currency']} {dg['monthly_savings']}/mo)"
+                for dg in downgrades
+            ]
+            coverage_context_lines.append("- Verified Cheaper Plan / Billing Cycle Options:\n  " + "\n  ".join(dg_parts))
+
     coverage_text = "\n".join(coverage_context_lines) if coverage_context_lines else "Not available"
 
     banned_genre_ids = provider_utils.get_deal_breaker_genre_ids(deal_breakers)
@@ -597,6 +761,7 @@ def generate_unified_insights(user_history: list, user_ratings: list, active_sub
         not_on_subs=not_on_subs,
         country=country,
         coverage_summary=coverage_summary,
+        excluded_norm_titles=excluded_norm_titles,
     )
     on_sub_by_norm = {}
     for cand in on_sub_pool:
@@ -653,17 +818,22 @@ def generate_unified_insights(user_history: list, user_ratings: list, active_sub
     {verified_gap_text}
     
     Task: Provide a 3-part comprehensive report in STRICT JSON format:
-    1. "picks": Return 10 to 12 diverse, personalized Curator Picks currently streaming in {country} on: {subs_text}. Choose primarily the strongest taste matches from the "Verified {country} Streaming Catalog on User's Active Subscriptions" list above (across MULTIPLE active services for variety), and optionally add 2-3 hidden gems you are certain stream in {country} on those subscriptions.
-    2. "strategy": 1-3 Financial Actions (Cancel/Add) grounded directly in the Verified Watchlist Coverage & Spend Metrics above. Recommend Cancelling services with 0 (or minimal) unwatched watchlist titles or if spend exceeds budget; recommend Adding a standalone unsubscribed service only if it covers multiple unwatched watchlist gaps or must-watch gaps. Pay close attention to whether each subscription is monthly or yearly when mentioning savings vs total monthly spend. ALL monetary values must be in {currency}.
-    3. "gaps": Return 5 acclaimed titles currently streaming in {country} ONLY on standalone services the user does NOT subscribe to ({not_subscribed_text}), drawing from the verified unsubscribed list above or high-confidence {country} exclusives. Do NOT suggest anything already streaming on {subs_text} or on add-on channels/carrier bundles.
+    1. "picks": Return 10 to 12 diverse, personalized Curator Picks currently streaming in {country} on: {subs_text}. Choose primarily the strongest taste matches from the "Verified {country} Streaming Catalog on User's Active Subscriptions" list above (across MULTIPLE active services for variety), and optionally add 2-3 hidden gems you are certain stream in {country} on those subscriptions. Include "media_type": "movie" or "tv" for every pick.
+    2. "strategy": 1-3 Financial Actions ("Cancel", "Add", "Replace", or "Switch Plan") grounded directly in the Verified Active Subscription Value & Plans and Unsubscribed Gap metrics above:
+       - "Replace": When an active subscription has low value/unwatched count and an unsubscribed standalone service offers stronger catalog value or better cost-per-hour, recommend replacing it ("service": "<Active Subscription>", "replace_with": "<Unsubscribed Service>", "savings": net monthly savings if positive or 0, "estimated_cost": new service plan cost).
+       - "Switch Plan": When regional DB plans plus the user's household_size and devices (e.g. Solo/Mobile without 4K TV, or monthly plan with an annual discount) show meaningful savings without dropping desired content ("service": "<Active Subscription>", "savings": monthly savings, "billing_cycle": "monthly").
+       - "Cancel": Only for subscriptions in Active Subscriptions with 0 (or minimal) unwatched watchlist titles or exceeding budget.
+       - "Add": Only for standalone unsubscribed services covering high-value watchlist gaps (include "estimated_cost" from regional plan price when known).
+       Never recommend "Add" or replacement target for an already active subscription, and quote ALL monetary values accurately in {currency} (matching each plan's stated currency and monthly vs yearly cycle).
+    3. "gaps": Return 5 acclaimed titles currently streaming in {country} ONLY on standalone services the user does NOT subscribe to ({not_subscribed_text}), drawing from the verified unsubscribed list above or high-confidence {country} exclusives. Include "media_type": "movie" or "tv" for every gap. Do NOT suggest anything already streaming on {subs_text} or on add-on channels/carrier bundles.
     
     IMPORTANT RULES:
     1. QUALITY STANDARDS: Only recommend high-quality, acclaimed, or popular mainstream movies and TV series (TMDB >= 6.5). NEVER recommend obscure shorts, bonus featurettes, or unreleased titles.
     2. Use CANONICAL TITLES matching the catalog list when selected from it (e.g. "Rocket Boys", NOT "The Rocket Boys"; "Severance", NOT "Severance Season 2").
     3. Ratings mentioned in "reason" must be on a 10-star scale.
     4. {region_rule}
-    5. NO DUPLICATES: Do NOT recommend any title listed in Watch History (even 'plan_to_watch').
-    6. STRATEGY CONSISTENCY: Do not provide conflicting advice for the same service.
+    5. NO DUPLICATES: Do NOT recommend any title listed in Watch History (including 'plan_to_watch', 'watched', or 'dropped').
+    6. STRATEGY CONSISTENCY: Output at most one strategy item per service and never output conflicting advice for the same service.
     7. FORMATTING: Output "reason" as a single clean paragraph referencing why it matches the user's ratings/tastes. Do NOT include trailing numbers, bullet points, or list indexes inside text fields.
     
     IMPORTANT ON NEGATIVE FILTERING:
@@ -673,29 +843,19 @@ def generate_unified_insights(user_history: list, user_ratings: list, active_sub
     
     Output JSON Structure:
     {{
-        "picks": [ {{ "title": "...", "reason": "...", "service": "..." }} ],
-        "strategy": [ {{ "action": "Cancel" or "Add", "service": "...", "reason": "...", "savings": 10.0, "billing_cycle": "monthly" or "yearly" }} ],
-        "gaps": [ {{ "title": "...", "service": "...", "reason": "..." }} ]
+        "picks": [ {{ "title": "...", "media_type": "movie" or "tv", "reason": "...", "service": "..." }} ],
+        "strategy": [ {{ "action": "Cancel" or "Add" or "Replace" or "Switch Plan", "service": "...", "replace_with": "...", "reason": "...", "savings": 10.0, "estimated_cost": 9.99, "billing_cycle": "monthly" or "yearly" }} ],
+        "gaps": [ {{ "title": "...", "media_type": "movie" or "tv", "service": "...", "reason": "..." }} ]
     }}
     """
     
     response_data = _call_gemini_rest(prompt)
-    if not response_data: return None
-    
-    data = {}
-    try:
-        raw_text = response_data['candidates'][0]['content']['parts'][0]['text']
+    if not response_data:
+        return None
 
-        logger.info(f"AI Response Raw: {raw_text}")
-        
-        try:
-            data = json.loads(raw_text)
-        except:
-            cleaned = raw_text.replace('```json', '').replace('```', '')
-            data = json.loads(cleaned)
-            
-    except Exception as e:
-        logger.error(f"Unified Parsing Failed: {e}")
+    data = _extract_ai_json(response_data)
+    if data is None:
+        logger.error("Unified Parsing Failed: could not parse valid JSON object from AI response")
         return None
         
     def _clean_text(txt):
@@ -760,14 +920,15 @@ def generate_unified_insights(user_history: list, user_ratings: list, active_sub
         if not tid or not r.get("poster_path"):
             continue
         rating = r.get("vote_average", 0.0) or 0.0
-        if rating < 6.0:
+        if rating < 6.2:
             logger.info(f"Skipping Pick {r.get('title')} - low/zero rating ({rating})")
             continue
         g_ids = set(r.pop("_genre_ids", []) or [])
         if banned_genre_ids and g_ids.intersection(banned_genre_ids):
             logger.info(f"Skipping Pick {r.get('title')} - matches deal breaker genres")
             continue
-        if tid in watchlist_ids or str(tid) in ignored_ids or tid in seen_ids:
+        norm_title = _norm_title_key(r.get("title", ""))
+        if tid in watchlist_ids or str(tid) in ignored_ids or tid in seen_ids or (norm_title and norm_title in excluded_norm_titles):
             continue
 
         flatrate_objs = r.pop("_flatrate_objs", [])
@@ -883,14 +1044,21 @@ def generate_unified_insights(user_history: list, user_ratings: list, active_sub
         if not tmdb_id or not gap.get("poster_path"):
             continue
         rating = gap.get("vote_average", 0.0) or 0.0
-        if rating < 6.0:
+        if rating < 6.2:
             logger.info(f"Skipping Gap {gap.get('title')} - low/zero rating ({rating})")
             continue
         g_ids = set(gap.pop("_genre_ids", []) or [])
         if banned_genre_ids and g_ids.intersection(banned_genre_ids):
             logger.info(f"Skipping Gap {gap.get('title')} - matches deal breaker genres")
             continue
-        if tmdb_id in watchlist_ids or str(tmdb_id) in ignored_ids or tmdb_id in seen_gap_ids or tmdb_id in seen_ids:
+        norm_gap_title = _norm_title_key(gap.get("title", ""))
+        if (
+            tmdb_id in watchlist_ids
+            or str(tmdb_id) in ignored_ids
+            or tmdb_id in seen_gap_ids
+            or tmdb_id in seen_ids
+            or (norm_gap_title and norm_gap_title in excluded_norm_titles)
+        ):
             continue
 
         flatrate_objs = gap.pop("_flatrate_objs", [])
@@ -922,29 +1090,59 @@ def generate_unified_insights(user_history: list, user_ratings: list, active_sub
         valid_gaps.append(gap)
         seen_gap_ids.add(tmdb_id)
 
-    # Backfill Gaps up to 3 from regional gap pool if fewer than 3 survived
+    # Backfill Gaps up to 3 from verified regional gap pool if fewer than 3 survived
     if len(valid_gaps) < 3 and gap_pool:
-        for cand in gap_pool:
-            if len(valid_gaps) >= 3:
-                break
-            cid = cand["tmdb_id"]
-            if cid in seen_gap_ids or cid in seen_ids or cid in watchlist_ids or str(cid) in ignored_ids:
-                continue
-            svc = cand.get("service") or ""
-            if provider_utils.is_secondary_or_addon_provider(svc, country):
-                continue
-            valid_gaps.append({
-                "tmdb_id": cid,
-                "media_type": cand["media_type"],
-                "title": cand["title"],
-                "poster_path": cand["poster_path"],
-                "vote_average": cand["vote_average"],
-                "overview": cand.get("overview") or "",
-                "service": svc,
-                "providers": cand.get("providers") or [svc],
-                "reason": _build_backfill_reason(cand, svc, country, taste_profile["fav_genres"]),
-            })
-            seen_gap_ids.add(cid)
+        gap_backfill_cands = [
+            cand for cand in gap_pool
+            if cand["tmdb_id"] not in seen_gap_ids
+            and cand["tmdb_id"] not in seen_ids
+            and cand["tmdb_id"] not in watchlist_ids
+            and str(cand["tmdb_id"]) not in ignored_ids
+            and _norm_title_key(cand.get("title", "")) not in excluded_norm_titles
+        ]
+
+        def _verify_gap_backfill(c):
+            if "_flatrate_objs" in c:
+                return c, c["_flatrate_objs"]
+            try:
+                provs = tmdb_client.get_watch_providers(c["media_type"], c["tmdb_id"], region=country)
+                return c, provs.get("flatrate", []) if provs else []
+            except Exception:
+                return c, []
+
+        with concurrent.futures.ThreadPoolExecutor(max_workers=6) as executor:
+            for cand, flatrate in executor.map(_verify_gap_backfill, gap_backfill_cands[:10]):
+                if len(valid_gaps) >= 3:
+                    break
+                if flatrate and _match_flatrate_to_active_subs(flatrate, active_sub_objs):
+                    continue
+                if flatrate:
+                    cleaned = provider_utils.filter_primary_providers(
+                        [p.get("provider_name", "") for p in flatrate], country
+                    )
+                    primaries = [p for p in cleaned if not provider_utils.is_secondary_or_addon_provider(p, country)]
+                    if not primaries:
+                        continue
+                    svc = primaries[0]
+                    provs_out = primaries
+                else:
+                    svc = cand.get("service") or ""
+                    if not svc or provider_utils.is_secondary_or_addon_provider(svc, country):
+                        continue
+                    provs_out = cand.get("providers") or [svc]
+
+                valid_gaps.append({
+                    "tmdb_id": cand["tmdb_id"],
+                    "media_type": cand["media_type"],
+                    "title": cand["title"],
+                    "poster_path": cand["poster_path"],
+                    "vote_average": cand["vote_average"],
+                    "overview": cand.get("overview") or "",
+                    "service": svc,
+                    "providers": provs_out,
+                    "reason": _build_backfill_reason(cand, svc, country, taste_profile["fav_genres"]),
+                })
+                seen_gap_ids.add(cand["tmdb_id"])
 
     logger.info(f"Missing Out: {len(valid_gaps)} valid gaps after filtering.")
     data["gaps"] = valid_gaps[:3]
@@ -1059,12 +1257,14 @@ def _enrich_item(item):
         raw_title = item.get('title', '')
         reason = item.get('reason', '').lower()
 
-        # Infer hint type from reason text
-        hint_type = None
-        if any(w in reason for w in ['series', 'show', 'season', 'miniseries', 'episodes']):
-            hint_type = 'tv'
-        elif any(w in reason for w in ['movie', 'film', 'cinema']):
-            hint_type = 'movie'
+        # Use explicit media_type from AI payload first, then fall back to keywords in reason
+        explicit_type = (item.get('media_type') or '').lower().strip()
+        hint_type = explicit_type if explicit_type in ('movie', 'tv') else None
+        if not hint_type:
+            if any(w in reason for w in ['series', 'show', 'season', 'miniseries', 'episodes']):
+                hint_type = 'tv'
+            elif any(w in reason for w in ['movie', 'film', 'cinema']):
+                hint_type = 'movie'
 
         best = find_best_tmdb_candidate(raw_title, hint_type=hint_type, country=country)
 

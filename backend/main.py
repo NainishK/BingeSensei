@@ -144,7 +144,7 @@ class AdminAuth(AuthenticationBackend):
 authentication_backend = AdminAuth(secret_key=settings.SECRET_KEY)
 
 class UserAdmin(ModelView, model=User):
-    column_list = [User.id, User.email, User.ai_access_status, User.ai_allowed, User.country, User.is_active, User.ai_quota_policy, User.ai_usage_count]
+    column_list = [User.id, User.email, User.ai_access_status, User.ai_allowed, User.country, User.is_active, User.ai_quota_policy, User.ai_request_limit, User.ai_usage_count]
     form_columns = [User.email, User.is_active, User.country, User.ai_allowed, User.ai_access_status, User.ai_quota_policy, User.ai_request_limit, User.ai_usage_count]
     can_create = False
     can_edit = True
@@ -427,49 +427,21 @@ def public_search(q: str, region: str = "US"):
 def validate_ai_access(db: Session, user: models.User):
     if not user.ai_allowed:
         raise HTTPException(status_code=403, detail="AI access is disabled for your account.")
-    
+
     if user.ai_quota_policy == "unlimited":
         return
 
-    # Check for reset
-    reset_needed = False
-    now = datetime.utcnow()
-    
-    if user.last_ai_usage:
-        last = user.last_ai_usage
-        if last.tzinfo:
-            last = last.replace(tzinfo=None)
-            
-        if user.ai_quota_policy == "daily":
-             # If different day, reset
-             if last.date() != now.date():
-                 reset_needed = True
-                 
-        elif user.ai_quota_policy == "weekly":
-             # If > 7 days or new week (simplified: just > 7 days since last usage? No, that's weird. 
-             # Let's say: Reset if last usage was in a previous ISO week)
-             # simpler: if (now - last).days >= 7 ? 
-             # User asked for "once a week". 
-             # Let's stick to "Rolling 7 days" or "Calendar Week"?
-             # Simplest compliant implementation: If 7 days passed since last usage, we treat it as new period.
-             # Wait, that means they can only use it once every 7 days.
-             # Better: Reset if Monday? 
-             # Let's stick to user's "Daily" request primarily. 
-             # For weekly: Reset if > 7 days.
-             if (now - last).days >= 7:
-                 reset_needed = True
+    crud.sync_user_ai_quota_period(db, user)
 
-    if reset_needed:
-        user.ai_usage_count = 0
-        db.commit()
-    
-    # Check Limit
     current_count = user.ai_usage_count or 0
-    limit = user.ai_request_limit or 1 # Default to 1 if null
-    
+    limit = user.ai_request_limit if user.ai_request_limit is not None else 2
+
     if current_count >= limit:
         period = "day" if user.ai_quota_policy == "daily" else "period"
-        raise HTTPException(status_code=429, detail=f"AI limit reached ({limit}/{limit} per {period}). Upgrade for more.")
+        raise HTTPException(
+            status_code=429,
+            detail=f"Daily AI refresh limit reached ({limit}/{limit} per {period}). Cached insights remain available, or you can request a higher limit."
+        )
 
 @app.on_event("startup")
 async def startup_event():
@@ -486,15 +458,33 @@ async def startup_event():
     except Exception as e:
         logger.error(f"❌ Schema Migration Failed: {e}")
 
-    # Auto-seed regional service templates if not present
+    # Auto-seed regional service catalog whenever any country from catalog.json is missing in DB
     try:
+        import json
+        import os
         import scripts.seed_data as seed_script
         db = SessionLocal()
-        gb_count = db.query(models.Service).filter(models.Service.country == "GB").count()
-        if gb_count == 0:
-            logger.info("🌱 Seeding regional service templates (US, IN, GB, DE, CA, AU, JP)...")
-            seed_script.seed_data()
-        db.close()
+        try:
+            catalog_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "scripts", "catalog.json")
+            expected_countries = {"GB"}
+            if os.path.exists(catalog_path):
+                with open(catalog_path, "r", encoding="utf-8") as f:
+                    catalog_entries = json.load(f)
+                expected_countries = {
+                    p.get("country")
+                    for s in catalog_entries
+                    for p in s.get("plans", [])
+                    if p.get("country")
+                } or {"GB"}
+            db_countries = {
+                row[0] for row in db.query(models.Service.country).distinct().all() if row[0]
+            }
+            missing_countries = expected_countries - db_countries
+            if missing_countries:
+                logger.info(f"🌱 Seeding regional catalog for missing countries: {sorted(missing_countries)}")
+                seed_script.seed_data()
+        finally:
+            db.close()
     except Exception as e:
         logger.error(f"❌ Regional Seeding Failed: {e}")
 
@@ -529,8 +519,11 @@ async def login_for_access_token(background_tasks: BackgroundTasks, form_data: O
     return {"access_token": access_token, "token_type": "bearer"}
 
 @app.get("/users/me/", response_model=schemas.User)
-async def read_users_me(current_user: models.User = Depends(dependencies.get_current_user)):
-    return current_user
+async def read_users_me(
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(dependencies.get_current_user)
+):
+    return crud.sync_user_ai_quota_period(db, current_user)
 
 @app.put("/users/profile", response_model=schemas.User)
 def update_profile(
@@ -612,24 +605,27 @@ async def request_ai_access(
     db: Session = Depends(get_db),
     current_user: models.User = Depends(dependencies.get_current_user)
 ):
-    if current_user.ai_allowed or current_user.ai_access_status == 'approved':
-        if not current_user.ai_allowed:
-            # Self-repair: Admin set status text but forgot boolean
-            user = db.query(models.User).filter(models.User.id == current_user.id).first()
-            if user:
-                user.ai_allowed = True
-                db.commit()
-                
-        return {"status": "approved", "message": "You have been approved! Please refresh."}
-    
     user = db.query(models.User).filter(models.User.id == current_user.id).first()
     if not user:
-         raise HTTPException(status_code=404, detail="User not found")
-         
+        raise HTTPException(status_code=404, detail="User not found")
+
+    if user.ai_access_status == "rejected" and not user.ai_allowed:
+        return {"status": "rejected", "message": "AI access is currently disabled for your account."}
+
+    if user.ai_quota_policy == "unlimited":
+        if not user.ai_allowed:
+            user.ai_allowed = True
+            db.commit()
+            db.refresh(user)
+        return {"status": "approved", "message": "Your account already has unlimited AI refreshes."}
+
+    if user.ai_access_status == "requested":
+        return {"status": "requested", "message": "Higher limit request is already pending approval."}
+
     user.ai_access_status = "requested"
     db.commit()
     db.refresh(user)
-    return {"status": "requested", "message": "Access requested. Waiting for approval."}
+    return {"status": "requested", "message": "Higher limit request submitted. Waiting for approval."}
 
 @app.get("/users/me/stats", response_model=schemas.UserStats)
 def read_user_stats(country: str = None, db: Session = Depends(get_db), current_user: models.User = Depends(dependencies.get_current_user)):
@@ -1207,74 +1203,320 @@ def refresh_recommendations_endpoint(type: str = None, force_trending: bool = Fa
 
 
 
-def enrich_strategy_items(strategy_list: list, user_subscriptions: list) -> list:
-    """
-    Robustly matches strategy items to user's active subscriptions for the current country,
-    aligning billing_cycle ('yearly' vs 'monthly') and savings,
-    replacing 'monthly' wording with 'annual' if the plan is yearly,
-    and filtering out any 'Cancel' recommendations for subscriptions that do NOT belong to this country profile.
-    """
-    if not strategy_list:
-        return []
-    if not user_subscriptions:
-        return [s for s in strategy_list if s.get("action") != "Cancel"]
-        
+def _find_matching_sub(service_name: str, subs: list):
+    """Match a strategy/provider service name against the user's active country subscriptions."""
+    if not service_name or not subs:
+        return None
     import re
     def _clean(s: str) -> str:
         return re.sub(r'[^a-z0-9]', '', (s or "").lower())
-        
-    valid_strategies = []
-    for strat in strategy_list:
-        service_name = strat.get("service", "")
-        target_clean = _clean(service_name)
-        if not target_clean:
-            continue
-            
-        matched_sub = None
-        # 1. Exact cleaned match (e.g. 'sonyliv' == 'sonyliv' for 'Sony LIV')
-        for sub in user_subscriptions:
-            if _clean(sub.service_name) == target_clean:
-                matched_sub = sub
-                break
-                
-        # 2. Substring match (e.g. 'primevideo' in 'amazonprimevideo', or 'appletv' in 'appletv+')
-        if not matched_sub:
-            for sub in user_subscriptions:
-                sub_clean = _clean(sub.service_name)
-                if sub_clean and (target_clean in sub_clean or sub_clean in target_clean):
-                    matched_sub = sub
-                    break
 
-        # 3. Provider alias fallback (e.g. 'Max' <-> 'HBO Max', 'JioHotstar' <-> 'Hotstar')
-        if not matched_sub:
-            for sub in user_subscriptions:
-                if provider_utils.match_provider_to_service(None, service_name, sub.service_name):
-                    matched_sub = sub
-                    break
-                    
-        if strat.get("action") == "Cancel":
-            # If the user does not have this subscription in this country profile, discard it!
-            if not matched_sub:
+    target_clean = _clean(service_name)
+    if not target_clean:
+        return None
+
+    for sub in subs:
+        if _clean(sub.service_name) == target_clean:
+            return sub
+    for sub in subs:
+        sub_clean = _clean(sub.service_name)
+        if sub_clean and (target_clean in sub_clean or sub_clean in target_clean):
+            return sub
+    for sub in subs:
+        if provider_utils.match_provider_to_service(None, service_name, sub.service_name):
+            return sub
+    return None
+
+
+def enrich_strategy_items(strategy_list: list, user_subscriptions: list, default_currency: str | None = None) -> list:
+    """
+    Robustly validates and aligns strategy items ('Cancel', 'Add', 'Replace', 'Switch Plan')
+    against active regional subscriptions, normalizes billing cycle/currency, and deduplicates per service.
+    """
+    if not strategy_list:
+        return []
+
+    import re
+    def _clean(s: str) -> str:
+        return re.sub(r'[^a-z0-9]', '', (s or "").lower())
+
+    subs = user_subscriptions or []
+    valid_strategies = []
+    seen_active_keys: set[str] = set()
+    seen_target_keys: set[str] = set()
+
+    for raw_strat in strategy_list:
+        strat = dict(raw_strat)
+        raw_action = (strat.get("action") or "").strip().lower()
+        if raw_action == "cancel":
+            action = "Cancel"
+        elif raw_action == "add":
+            action = "Add"
+        elif raw_action == "replace":
+            action = "Replace"
+        elif raw_action in ("switch plan", "switch", "downgrade", "optimize"):
+            action = "Switch Plan"
+        else:
+            continue
+
+        strat["action"] = action
+        service_name = (strat.get("service") or "").strip()
+        replace_with = (strat.get("replace_with") or "").strip() or None
+
+        # Support "Old Service -> New Service" fallback if replace_with was embedded in service
+        if action == "Replace" and not replace_with and "->" in service_name:
+            parts = [p.strip() for p in service_name.split("->", 1)]
+            if len(parts) == 2 and parts[0] and parts[1]:
+                service_name, replace_with = parts[0], parts[1]
+
+        if not _clean(service_name):
+            continue
+
+        matched_sub = _find_matching_sub(service_name, subs)
+
+        if action in ("Cancel", "Replace", "Switch Plan") and not matched_sub:
+            continue
+        if action == "Add" and matched_sub:
+            continue
+
+        if action == "Replace":
+            if not replace_with or _find_matching_sub(replace_with, subs):
                 continue
+            canon_new = provider_utils.canonicalize_provider_name(replace_with)
+            if _clean(canon_new) == _clean(matched_sub.service_name):
+                continue
+            strat["replace_with"] = canon_new
+            new_key = _clean(canon_new)
+            if new_key in seen_target_keys:
+                continue
+            seen_target_keys.add(new_key)
 
         if matched_sub:
+            active_key = _clean(matched_sub.service_name)
+            if active_key in seen_active_keys:
+                continue
+            seen_active_keys.add(active_key)
+            strat["service"] = matched_sub.service_name
             sub_billing = (matched_sub.billing_cycle or "").lower()
             is_yearly = "year" in sub_billing or "annual" in sub_billing
-            strat["billing_cycle"] = "yearly" if is_yearly else "monthly"
-            if strat.get("action") == "Cancel" and matched_sub.cost:
-                strat["savings"] = matched_sub.cost
-            if is_yearly and strat.get("reason") and matched_sub.cost:
-                cost_str = str(int(matched_sub.cost)) if float(matched_sub.cost).is_integer() else str(matched_sub.cost)
-                strat["reason"] = re.sub(
-                    rf'(\b{re.escape(cost_str)}(?:\.0+)?\s*)(?:per\s+month|/mo\b|monthly)',
-                    r'\1annual',
-                    strat["reason"],
-                    flags=re.IGNORECASE,
-                )
+            strat["currency"] = getattr(matched_sub, "currency", None) or default_currency
+            if action == "Cancel":
+                strat["billing_cycle"] = "yearly" if is_yearly else "monthly"
+                if matched_sub.cost:
+                    strat["savings"] = matched_sub.cost
+                if is_yearly and strat.get("reason") and matched_sub.cost:
+                    cost_str = str(int(matched_sub.cost)) if float(matched_sub.cost).is_integer() else str(matched_sub.cost)
+                    strat["reason"] = re.sub(
+                        rf'(\b{re.escape(cost_str)}(?:\.0+)?\s*)(?:per\s+month|/mo\b|monthly)',
+                        r'\1annual',
+                        strat["reason"],
+                        flags=re.IGNORECASE,
+                    )
+            else:
+                req_cyc = (strat.get("billing_cycle") or "monthly").lower()
+                strat["billing_cycle"] = "yearly" if ("year" in req_cyc or "annual" in req_cyc) else "monthly"
+                try:
+                    sav_val = float(strat.get("savings") or 0.0)
+                    strat["savings"] = round(sav_val, 2) if sav_val > 0 else None
+                except (TypeError, ValueError):
+                    strat["savings"] = None
+                try:
+                    est_val = float(strat.get("estimated_cost") or 0.0)
+                    strat["estimated_cost"] = round(est_val, 2) if est_val > 0 else None
+                except (TypeError, ValueError):
+                    strat["estimated_cost"] = None
+        else:
+            target_key = _clean(provider_utils.canonicalize_provider_name(service_name))
+            if target_key in seen_target_keys:
+                continue
+            seen_target_keys.add(target_key)
+            strat["service"] = provider_utils.canonicalize_provider_name(service_name)
+            strat["currency"] = strat.get("currency") or default_currency
+            try:
+                est_val = float(strat.get("estimated_cost") or 0.0)
+                strat["estimated_cost"] = round(est_val, 2) if est_val > 0 else None
+            except (TypeError, ValueError):
+                strat["estimated_cost"] = None
 
         valid_strategies.append(strat)
 
     return valid_strategies
+
+
+def _build_strategy_plan_context(
+    db: Session,
+    subs: list,
+    coverage_report: dict,
+    country: str,
+    currency: str,
+    preferences: dict,
+) -> dict:
+    """Build rich active-service value metrics, DB plan options, and deterministic swap/plan signals."""
+    all_ott_services = db.query(models.Service).filter(models.Service.category == "OTT").all()
+    country_services = [s for s in all_ott_services if s.country == country]
+    services_for_lookup = country_services or [s for s in all_ott_services if s.country == "US"]
+    regional_ott_names = sorted({s.name for s in country_services}) if country_services else sorted({s.name for s in all_ott_services if s.country == country})
+
+    svc_ids = [s.id for s in services_for_lookup]
+    plans_by_svc_id: dict[int, list[dict]] = {}
+    if svc_ids:
+        db_plans = db.query(models.Plan).filter(
+            models.Plan.service_id.in_(svc_ids),
+            models.Plan.country == country,
+        ).all()
+        if not db_plans:
+            db_plans = db.query(models.Plan).filter(models.Plan.service_id.in_(svc_ids)).all()
+        for p in db_plans:
+            is_yearly = bool(p.billing_cycle and "year" in p.billing_cycle.lower())
+            monthly_eq = round(p.cost / 12, 2) if is_yearly else round(p.cost, 2)
+            plans_by_svc_id.setdefault(p.service_id, []).append({
+                "name": p.name,
+                "cost": p.cost,
+                "currency": p.currency or currency,
+                "billing_cycle": p.billing_cycle or "monthly",
+                "monthly_equiv": monthly_eq,
+            })
+
+    def _find_catalog_plans(service_name: str) -> list[dict]:
+        matches = [
+            s for s in all_ott_services
+            if provider_utils.match_provider_to_service(None, service_name, s.name)
+        ]
+        matches.sort(key=lambda s: (s.country == country, s.country == "US"), reverse=True)
+        for m in matches:
+            p_list = plans_by_svc_id.get(m.id)
+            if p_list:
+                return sorted(p_list, key=lambda x: x["monthly_equiv"])
+            p_direct = db.query(models.Plan).filter(
+                models.Plan.service_id == m.id,
+                models.Plan.country == country,
+            ).all()
+            if p_direct:
+                return sorted(
+                    [
+                        {
+                            "name": p.name,
+                            "cost": p.cost,
+                            "currency": p.currency or currency,
+                            "billing_cycle": p.billing_cycle or "monthly",
+                            "monthly_equiv": round(p.cost / 12, 2) if (p.billing_cycle and "year" in p.billing_cycle.lower()) else round(p.cost, 2),
+                        }
+                        for p in p_direct
+                    ],
+                    key=lambda x: x["monthly_equiv"],
+                )
+        return []
+
+    sub_by_name = {s.service_name: s for s in subs}
+    active_queue = coverage_report.get("_active_queue_counts", {})
+    active_services_detail = []
+    plan_downgrade_candidates = []
+    mixed_currency = any((s.currency and s.currency != currency) for s in subs)
+
+    for svc_metric in coverage_report.get("services") or []:
+        name = svc_metric["name"]
+        sub_obj = sub_by_name.get(name)
+        sub_currency = (sub_obj.currency if sub_obj and sub_obj.currency else currency)
+        q_info = active_queue.get(name, {})
+        monthly_cost = svc_metric.get("monthly_cost")
+        if monthly_cost is None:
+            raw_c = svc_metric.get("cost") or 0.0
+            cyc = (svc_metric.get("billing_cycle") or "").lower()
+            monthly_cost = round(raw_c / 12, 2) if "year" in cyc else round(raw_c, 2)
+
+        available_plans = _find_catalog_plans(name)
+        active_entry = {
+            "name": name,
+            "cost": svc_metric.get("cost") or 0.0,
+            "monthly_cost": monthly_cost,
+            "currency": sub_currency,
+            "billing_cycle": svc_metric.get("billing_cycle") or "monthly",
+            "billing_status": svc_metric.get("billing_status") or "active",
+            "days_until_renewal": svc_metric.get("days_until_renewal"),
+            "active_unwatched_count": q_info.get("active_unwatched_count", 0),
+            "total_covered": svc_metric.get("total_covered", 0),
+            "total_hours": svc_metric.get("total_hours", 0.0),
+            "value_score": svc_metric.get("value_score", 0),
+            "cost_per_hour": svc_metric.get("cost_per_hour"),
+            "cost_per_title": svc_metric.get("cost_per_title"),
+            "available_plans": available_plans[:4],
+        }
+        active_services_detail.append(active_entry)
+
+        # Detect cheaper DB tier or annual billing savings in matching currency
+        matching_currency_plans = [p for p in available_plans if p["currency"] == sub_currency]
+        if matching_currency_plans and monthly_cost > 0:
+            cheapest = matching_currency_plans[0]
+            if cheapest["monthly_equiv"] < monthly_cost * 0.85:
+                plan_downgrade_candidates.append({
+                    "service": name,
+                    "current_monthly": monthly_cost,
+                    "currency": sub_currency,
+                    "target_plan": cheapest["name"],
+                    "target_cost": cheapest["cost"],
+                    "target_billing": cheapest["billing_cycle"],
+                    "target_monthly_equiv": cheapest["monthly_equiv"],
+                    "monthly_savings": round(monthly_cost - cheapest["monthly_equiv"], 2),
+                })
+
+    top_unsub = coverage_report.get("suggested_services") or []
+    value_swap_candidates = []
+    for act in active_services_detail:
+        if act["value_score"] >= 55 and act["active_unwatched_count"] >= 2:
+            continue
+        for sugg in top_unsub[:5]:
+            if sugg.get("value_score", 0) < act["value_score"] + 15:
+                continue
+            if sugg.get("count", 0) <= act["active_unwatched_count"]:
+                continue
+            cp = sugg.get("cheapest_plan") or {}
+            cp_currency = cp.get("currency") or currency
+            if cp_currency != act["currency"]:
+                continue
+            cp_cost = cp.get("cost") or 0.0
+            cp_cyc = (cp.get("billing_cycle") or "").lower()
+            cp_monthly = round(cp_cost / 12, 2) if "year" in cp_cyc else round(cp_cost, 2)
+            # Flag swap when replacement either costs less/similar or delivers strong catalog upgrade
+            if cp_monthly <= 0 or cp_monthly <= act["monthly_cost"] * 1.15 or act["active_unwatched_count"] == 0:
+                net_savings = round(act["monthly_cost"] - cp_monthly, 2) if cp_monthly > 0 else act["monthly_cost"]
+                value_swap_candidates.append({
+                    "replace_service": act["name"],
+                    "replace_monthly": act["monthly_cost"],
+                    "replace_value_score": act["value_score"],
+                    "replace_unwatched": act["active_unwatched_count"],
+                    "with_service": sugg["name"],
+                    "with_monthly": cp_monthly,
+                    "with_value_score": sugg.get("value_score", 0),
+                    "with_unwatched": sugg.get("count", 0),
+                    "with_hours": sugg.get("est_hours", 0.0),
+                    "net_monthly_savings": net_savings,
+                    "currency": act["currency"],
+                })
+                break
+
+    regional_catalog_plans = {}
+    for s_name in regional_ott_names:
+        plans = _find_catalog_plans(s_name)
+        if plans:
+            regional_catalog_plans[s_name] = plans[0]
+
+    target_budget = preferences.get("target_budget")
+    target_currency = preferences.get("target_currency") or currency
+
+    return {
+        "total_monthly_cost": coverage_report["summary"]["total_monthly_cost"],
+        "currency": currency,
+        "mixed_currency": mixed_currency,
+        "target_budget": target_budget,
+        "target_currency": target_currency,
+        "active_sub_coverage": active_queue,
+        "active_services_detail": active_services_detail,
+        "top_unsubscribed_services": top_unsub,
+        "value_swap_candidates": value_swap_candidates[:3],
+        "plan_downgrade_candidates": plan_downgrade_candidates[:3],
+        "regional_ott_names": regional_ott_names,
+        "regional_catalog_plans": regional_catalog_plans,
+    }
 
 
 @app.post("/recommendations/insights", response_model=schemas.AIUnifiedResponse)
@@ -1289,70 +1531,92 @@ def get_unified_insights(
     import crud
     import json
     
-    # Check cache first? (Optional - lets do fresh for now or cache with 24h expiry)
+    # Check cache first for instant load without burning daily quota
     import recommendations
     country = current_user.country or "US"
+    currency = get_country_currency(country)
     user_country_subs = [s for s in current_user.subscriptions if s.is_active and s.country == country and s.category == 'OTT']
-    if user_country_subs and not force_refresh: 
-         # Using a distinct category for this unified blob, now keyed by country
-         cache_key = f"unified_insights_{country}"
-         print(f"DEBUG: Checking cache for user {current_user.id} with key: {cache_key}")
-         cached = recommendations.get_cached_data_with_ttl(db, user_id=current_user.id, category=cache_key, ttl_hours=168)
-         
-         if cached:
-             print(f"DEBUG: Cache HIT for {cache_key}. Keys: {cached.keys()}")
-         else:
-             print(f"DEBUG: Cache MISS for {cache_key}")
+    if not force_refresh:
+        cache_key = f"unified_insights_{country}"
+        cached = recommendations.get_cached_data_with_ttl(db, user_id=current_user.id, category=cache_key, ttl_hours=168)
 
-         if cached and (cached.get('picks') or cached.get('strategy')):
-             # Validate and filter bad items, but keep good ones (Partial Cache Strategy)
-             valid_picks = []
-             if cached.get('picks'):
-                 for pick in cached['picks']:
-                     if pick.get('tmdb_id') and pick.get('tmdb_id') != 0 and pick.get('poster_path'):
-                         valid_picks.append(pick)
-             
-             # Require at least 4 valid picks under normal operation so thin partial caches auto-refresh
-             has_picks = len(valid_picks) >= 4
-             if has_picks:
-                 cached['picks'] = valid_picks
-                 
-                 # Enrich Strategy Items in Cache Hit
-                 if "strategy" in cached:
-                     cached["strategy"] = enrich_strategy_items(cached["strategy"], user_country_subs)
-                 cached["country"] = country
-                 cached["currency"] = get_country_currency(country)
-                 return cached
+        if cached and (cached.get('picks') or cached.get('strategy')):
+            valid_picks = [
+                pick for pick in (cached.get('picks') or [])
+                if pick.get('tmdb_id') and pick.get('tmdb_id') != 0 and pick.get('poster_path')
+            ]
 
-    # 1. Check Permissions (Only if we need to generate)
+            min_picks = 4 if user_country_subs else 1
+            if len(valid_picks) >= min_picks:
+                cached['picks'] = valid_picks
+                if "strategy" in cached:
+                    cached["strategy"] = enrich_strategy_items(cached["strategy"], user_country_subs, currency)
+                cached["country"] = country
+                cached["currency"] = currency
+                return cached
+
+    # 1. Check Permissions & Daily Quota (Only when live generation is needed)
     try:
         validate_ai_access(db, current_user)
     except HTTPException as e:
         if e.status_code == 429:
-             # LIMIT REACHED: Try to fallback to ANY cache (even if we thought it was 'bad' or 'old')
-             # Re-fetch raw cache just in case we filtered it out above
-             country = current_user.country or "US"
-             fallback = recommendations.get_cached_data(db, user_id=current_user.id, category=f"unified_insights_{country}")
-             
-             # If we have cache, use it
-             if fallback and (fallback.get('picks') or fallback.get('strategy')):
-                 if "strategy" in fallback:
-                     fallback["strategy"] = enrich_strategy_items(fallback["strategy"], user_country_subs)
-                 fallback['warning'] = "Daily AI limit reached. Viewing cached results from last compliant generation."
-                 fallback["country"] = country
-                 fallback["currency"] = get_country_currency(country)
-                 return fallback
-                 
-             # IF NO CACHE and LIMIT REACHED:
-             # Do not fail. Generate "Cheap" recommendations (Trending/Watch Now) deterministically.
-             # This avoids the "Empty Screen of Death" for new users who hit limits immediately.
-             manual_picks = recommendations.get_dashboard_recommendations(db, user_id=current_user.id)
-             return {
-                 "picks": manual_picks or [],
-                 "strategy": [],
-                 "gaps": [],
-                 "warning": "Daily AI limit reached. Showing trending titles available on your services."
-             }
+            fallback = recommendations.get_cached_data(db, user_id=current_user.id, category=f"unified_insights_{country}")
+            if fallback and (fallback.get('picks') or fallback.get('strategy')):
+                if "strategy" in fallback:
+                    fallback["strategy"] = enrich_strategy_items(fallback["strategy"], user_country_subs, currency)
+                fallback['warning'] = "Daily AI refresh limit reached. Showing your cached insights until tomorrow's reset."
+                fallback["country"] = country
+                fallback["currency"] = currency
+                return fallback
+
+            # Convert dashboard recommendations into valid AIUnifiedResponse schema objects
+            manual_recs = recommendations.get_dashboard_recommendations(db, user_id=current_user.id) or []
+            fb_picks = []
+            fb_strategy = []
+            fb_gaps = []
+            for rec in manual_recs:
+                rtype = rec.get("type")
+                if rtype == "trending" and rec.get("tmdb_id") and rec.get("poster_path"):
+                    fb_picks.append({
+                        "title": (rec.get("items") or [""])[0] or rec.get("service_name", ""),
+                        "reason": rec.get("reason") or "Trending on your subscription this week.",
+                        "service": rec.get("service_name", ""),
+                        "tmdb_id": rec.get("tmdb_id"),
+                        "media_type": rec.get("media_type") or "movie",
+                        "poster_path": rec.get("poster_path"),
+                        "vote_average": rec.get("vote_average"),
+                        "overview": rec.get("overview"),
+                    })
+                elif rtype == "cancel" and rec.get("service_name"):
+                    fb_strategy.append({
+                        "action": "Cancel",
+                        "service": rec.get("service_name"),
+                        "reason": rec.get("reason") or "No active watchlist usage detected.",
+                        "savings": rec.get("savings"),
+                        "billing_cycle": rec.get("billing_cycle") or "monthly",
+                    })
+                elif rtype == "global_trending" and rec.get("tmdb_id") and rec.get("poster_path"):
+                    fb_gaps.append({
+                        "title": (rec.get("items") or [""])[0] or rec.get("service_name", ""),
+                        "reason": rec.get("reason") or "Popular title outside your active subscriptions.",
+                        "service": (rec.get("service_name") or "").replace("Available on ", ""),
+                        "tmdb_id": rec.get("tmdb_id"),
+                        "media_type": rec.get("media_type") or "movie",
+                        "poster_path": rec.get("poster_path"),
+                        "vote_average": rec.get("vote_average"),
+                        "overview": rec.get("overview"),
+                    })
+
+            fb_strategy = enrich_strategy_items(fb_strategy, user_country_subs, currency)[:3]
+            if fb_picks or fb_strategy:
+                return {
+                    "picks": fb_picks[:6],
+                    "strategy": fb_strategy,
+                    "gaps": fb_gaps[:3],
+                    "country": country,
+                    "currency": currency,
+                    "warning": "Daily AI refresh limit reached. Showing trending titles until tomorrow's reset."
+                }
         raise e
 
     # Gather Context
@@ -1396,8 +1660,6 @@ def get_unified_insights(
     
     # 4. Handle "ignored/repetitive" recommendations Logic
     # We load old cache -> see if user ignored them -> increment count
-    import recommendations
-    country = current_user.country or "US"
     old_cache = recommendations.get_cached_data(db, user_id=current_user.id, category=f"unified_insights_{country}")
     
     ignored_counts = preferences.get("ai_skip_counts", {})
@@ -1438,18 +1700,9 @@ def get_unified_insights(
              if pid in ignored_counts and ignored_counts[pid] >= 2:
                   ignored_titles.append(pick.get("title"))
 
-
-    
-    # Determine Currency
-    currency = get_country_currency(country)
-
-    # Compute deterministic watchlist coverage & gap metrics so AI advice matches Coverage Dashboard
+    # Compute deterministic watchlist coverage, regional DB plan options & swap metrics for Smart Strategy
     coverage_report = provider_utils.calculate_coverage_report(db, subs, watchlist, country, convert_to_usd)
-    coverage_summary = {
-        "total_monthly_cost": coverage_report["summary"]["total_monthly_cost"],
-        "active_sub_coverage": coverage_report.get("_active_queue_counts", {}),
-        "top_unsubscribed_services": coverage_report.get("suggested_services", []),
-    }
+    coverage_summary = _build_strategy_plan_context(db, subs, coverage_report, country, currency, preferences)
     
     watchlist_seeds = [
         {
@@ -1494,9 +1747,12 @@ def get_unified_insights(
              print(f"DEBUG: AI Service Unavailable (Quota/Error): {e}")
              
              # 1. Try Cache
-             country = current_user.country or "US"
              fallback = recommendations.get_cached_data(db, user_id=current_user.id, category=f"unified_insights_{country}")
              if fallback and (fallback.get('picks') or fallback.get('strategy')):
+                 if "strategy" in fallback:
+                     fallback["strategy"] = enrich_strategy_items(fallback["strategy"], subs, currency)
+                 fallback["country"] = country
+                 fallback["currency"] = currency
                  fallback['warning'] = "AI is currently experiencing high demand. Viewing cached results from previous session."
                  return fallback
                  
@@ -1512,16 +1768,25 @@ def get_unified_insights(
          print(f"ERROR: AI Generation Failed: {e}")
          raise e
     
-    if not insights:
-        # Return empty structure on failure
+    has_valid_insights = bool(
+        insights and (insights.get("picks") or insights.get("strategy") or insights.get("gaps"))
+    )
+    if not has_valid_insights:
+        fallback = recommendations.get_cached_data(db, user_id=current_user.id, category=f"unified_insights_{country}")
+        if fallback and (fallback.get("picks") or fallback.get("strategy")):
+            if "strategy" in fallback:
+                fallback["strategy"] = enrich_strategy_items(fallback["strategy"], subs, currency)
+            fallback["country"] = country
+            fallback["currency"] = currency
+            fallback["warning"] = "Could not refresh AI insights right now. Showing your cached results."
+            return fallback
         return {"picks": [], "strategy": [], "gaps": []}
 
     # Enrich Strategy Items with their actual billing cycle from user subscriptions
     if "strategy" in insights:
-        insights["strategy"] = enrich_strategy_items(insights["strategy"], subs)
+        insights["strategy"] = enrich_strategy_items(insights["strategy"], subs, currency)
         
     # Cache
-    country = current_user.country or "US"
     insights["country"] = country
     insights["currency"] = currency
     recommendations.set_cached_data(db, user_id=current_user.id, category=f"unified_insights_{country}", data=insights)

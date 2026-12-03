@@ -10,6 +10,8 @@ def approve_requests():
             print(f"Approving user {u.email}...")
             u.ai_allowed = True
             u.ai_access_status = "approved"
+            if (u.ai_request_limit or 0) <= 2 and u.ai_quota_policy != "unlimited":
+                u.ai_request_limit = 10
         
         db.commit()
         print("Done. All requests approved.")

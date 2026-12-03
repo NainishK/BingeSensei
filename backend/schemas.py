@@ -230,8 +230,11 @@ class User(UserBase):
     google_id: Optional[str] = None
     is_active: bool
     preferences: Optional[str] = None # JSON string
-    ai_allowed: bool
+    ai_allowed: bool = True
     ai_access_status: Optional[str] = "none"
+    ai_quota_policy: Optional[str] = "daily"
+    ai_request_limit: Optional[int] = 2
+    ai_usage_count: Optional[int] = 0
     last_ai_usage: Optional[datetime] = None
     subscriptions: List[Subscription] = []
     watchlist: List[WatchlistItem] = []
@@ -252,11 +255,14 @@ class AIRecommendation(BaseModel):
     providers: Optional[List[str]] = None  # TMDB regional provider names
 
 class AIStrategyItem(BaseModel):
-    action: str # "Cancel", "Add", "Keep"
+    action: str # "Cancel", "Add", "Replace", "Switch Plan"
     service: str
     reason: str
     savings: Optional[float] = None
     billing_cycle: Optional[str] = "monthly"
+    replace_with: Optional[str] = None
+    estimated_cost: Optional[float] = None
+    currency: Optional[str] = None
 
 class AIGapItem(BaseModel):
     title: str

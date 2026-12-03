@@ -25,13 +25,19 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r backend/requirements.txt
 
-      - name: Run Seed Catalog Script
+      - name: Refresh Catalog Prices (Search Grounded)
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          python backend/scripts/update_catalog_prices.py
+          git diff --stat backend/scripts/catalog.json || true
+
+      - name: Run Seed Catalog Script (Atomic Upsert)
         env:
           DATABASE_URL: ${{ secrets.NEON_DATABASE_URL || secrets.DATABASE_URL }}
         run: |
           if [ -z "$DATABASE_URL" ]; then
-            echo "Warning: Neither NEON_DATABASE_URL nor DATABASE_URL is set in GitHub Secrets."
-            echo "Skipping production database re-seeding."
-            exit 0
+            echo "Error: Neither NEON_DATABASE_URL nor DATABASE_URL is set in GitHub Secrets."
+            exit 1
           fi
           python backend/scripts/seed_data.py

@@ -96,6 +96,9 @@ export interface AIStrategyItem {
     reason: string;
     savings?: number;
     billing_cycle?: string;
+    replace_with?: string;
+    estimated_cost?: number;
+    currency?: string;
 }
 
 export interface AIGapItem {

@@ -17,10 +17,10 @@ class User(Base):
     
     # AI Access Controls
     # AI Access Controls
-    ai_allowed = Column(Boolean, default=False)
+    ai_allowed = Column(Boolean, default=True)
     ai_access_status = Column(String, default="none") # none, requested, approved, rejected
-    ai_quota_policy = Column(String, default="unlimited") # unlimited, daily, weekly
-    ai_request_limit = Column(Integer, default=5) # Max requests per period
+    ai_quota_policy = Column(String, default="daily") # daily, weekly, unlimited
+    ai_request_limit = Column(Integer, default=2) # Max requests per period
     ai_usage_count = Column(Integer, default=0) # Current usage in period
     last_ai_usage = Column(DateTime(timezone=True), nullable=True)
 

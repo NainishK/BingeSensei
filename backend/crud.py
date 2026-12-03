@@ -1,3 +1,4 @@
+from datetime import datetime, timezone
 from sqlalchemy.orm import Session
 from sqlalchemy.sql import func
 import models, schemas, security, tmdb_client
@@ -364,20 +365,39 @@ def update_watchlist_item_notes(db: Session, item_id: int, user_id: int, notes: 
         db.refresh(db_item)
     return db_item
 
+def sync_user_ai_quota_period(db: Session, user: models.User) -> models.User:
+    """Reset daily/weekly AI usage count when a new quota period starts (UTC)."""
+    if not user or user.ai_quota_policy == "unlimited" or not user.last_ai_usage:
+        return user
+
+    now_utc = datetime.now(timezone.utc).replace(tzinfo=None)
+    last = user.last_ai_usage
+    if last.tzinfo:
+        last = last.astimezone(timezone.utc).replace(tzinfo=None)
+
+    reset_needed = False
+    if user.ai_quota_policy == "daily":
+        if last.date() != now_utc.date():
+            reset_needed = True
+    elif user.ai_quota_policy == "weekly":
+        if (now_utc - last).days >= 7:
+            reset_needed = True
+
+    if reset_needed and (user.ai_usage_count or 0) != 0:
+        user.ai_usage_count = 0
+        db.commit()
+        db.refresh(user)
+    return user
+
+
 def update_user_ai_usage(db: Session, user_id: int):
     user = db.query(models.User).filter(models.User.id == user_id).first()
     if user:
-        # Reset count if it's a new day/period (handled by logic or just naive check here)
-        # We'll trust logic did the check, but here we just increment
-        # Actually, let's reset here if needed to be safe, or just increment?
-        # Let's just increment and timestamp. Logic in main.py decides whether to reset FIRST.
-        # Wait, if main logic sees "It's a new day", it should reset.
-        
-        # Simple approach: validate_ai_access handles the "Reset if new day".
-        # This function just "Marks usage".
+        sync_user_ai_quota_period(db, user)
         user.last_ai_usage = func.now()
         user.ai_usage_count = (user.ai_usage_count or 0) + 1
         db.commit()
+        db.refresh(user)
 
 def update_user_password(db: Session, user_id: int, new_password: str):
     user = get_user(db, user_id)
