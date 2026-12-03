@@ -80,9 +80,8 @@ export function RecommendationsProvider({ children }: { children: ReactNode }) {
         setLoadingSimilar(true);
 
         try {
-            // 1. Trigger backend refresh (Synchronous POST)
-            // Note: POST /refresh endpoint is always forceful check backend
-            await api.post('/recommendations/refresh');
+            // 1. Trigger synchronous backend refresh including trending re-matching against active subscriptions
+            await api.post('/recommendations/refresh?force_trending=true');
 
             // 2. Fetch fresh data immediately (since POST is synchronous)
             await Promise.all([fetchDashboardData(), fetchSimilarData(force)]);

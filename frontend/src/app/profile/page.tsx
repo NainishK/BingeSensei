@@ -128,7 +128,13 @@ export default function Profile() {
             localStorage.removeItem('binge_subs_cache');
             localStorage.removeItem('binge_dash_cache');
             localStorage.removeItem('binge_watchlist_cache');
+            localStorage.removeItem('binge_calendar_cache');
+            localStorage.setItem('binge_active_country', country);
+            Object.keys(localStorage)
+                .filter((k) => k.startsWith('binge_calendar_cache_'))
+                .forEach((k) => localStorage.removeItem(k));
             localStorage.removeItem('last_ai_region');
+            window.dispatchEvent(new CustomEvent('bingeRegionChanged', { detail: { country } }));
             setPreferences(prev => ({ ...prev, target_currency: COUNTRY_CURRENCY_MAP[country] || 'USD' }));
             setMessage('Settings saved!');
             setTimeout(() => setMessage(''), 3000);

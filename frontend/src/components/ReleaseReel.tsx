@@ -66,9 +66,21 @@ export default function ReleaseReel({ onWatchlistUpdated }: ReleaseReelProps) {
         });
     };
 
-    const fetchDrops = async () => {
+    const fetchDrops = async (countryOverride?: string) => {
         try {
-            const res = await api.get('/watchlist/activity/drops');
+            let activeCountry = countryOverride;
+            if (!activeCountry) {
+                try {
+                    const profileRes = await api.get('/users/me/');
+                    activeCountry = profileRes.data?.country;
+                } catch {
+                    // Fallback to server-side user.country default
+                }
+            }
+            const url = activeCountry
+                ? `/watchlist/activity/drops?country=${activeCountry}`
+                : '/watchlist/activity/drops';
+            const res = await api.get(url);
             setFeed(res.data);
         } catch (err) {
             console.error('Failed to fetch activity drops:', err);
@@ -79,6 +91,12 @@ export default function ReleaseReel({ onWatchlistUpdated }: ReleaseReelProps) {
 
     useEffect(() => {
         fetchDrops();
+        const onRegionChange = (e: Event) => {
+            const nextCountry = (e as CustomEvent<{ country?: string }>)?.detail?.country;
+            fetchDrops(nextCountry);
+        };
+        window.addEventListener('bingeRegionChanged', onRegionChange);
+        return () => window.removeEventListener('bingeRegionChanged', onRegionChange);
     }, []);
 
     if (loading || !feed || !feed.reel_items || feed.reel_items.length === 0) {

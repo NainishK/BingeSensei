@@ -144,22 +144,32 @@ export default function CalendarPage() {
     const fetchCalendar = async (countryOverride?: string) => {
         setFetchError(null);
         try {
-            let activeCountry = countryOverride || userCountry;
+            let activeCountry: string = countryOverride || '';
             if (!activeCountry) {
                 try {
                     const profileRes = await api.get('/users/me/');
-                    activeCountry = profileRes.data.country || 'IN';
-                    setUserCountry(activeCountry);
+                    const resolvedCountry: string = profileRes.data.country || 'IN';
+                    activeCountry = resolvedCountry;
+                    setUserCountry(resolvedCountry);
+                    try {
+                        localStorage.setItem('binge_active_country', resolvedCountry);
+                    } catch {
+                        // Ignore storage errors
+                    }
                 } catch {
-                    activeCountry = 'IN';
+                    activeCountry = userCountry || 'IN';
                 }
+            } else {
+                setUserCountry(activeCountry);
             }
             const res = await api.get(`/watchlist/calendar?start=${startStr}&end=${endStr}&country=${activeCountry}`);
             setData(res.data);
             try {
-                localStorage.setItem('binge_calendar_cache', JSON.stringify({
+                localStorage.removeItem('binge_calendar_cache');
+                localStorage.setItem(`binge_calendar_cache_${activeCountry}`, JSON.stringify({
                     data: res.data,
                     range: `${startStr}_${endStr}`,
+                    country: activeCountry,
                     timestamp: Date.now()
                 }));
             } catch {
@@ -174,14 +184,17 @@ export default function CalendarPage() {
     };
 
     useEffect(() => {
-        // 1. Instant Cache Restoration (<50ms)
+        // 1. Instant region-scoped cache restoration (<50ms)
         try {
-            const cached = localStorage.getItem('binge_calendar_cache');
-            if (cached) {
-                const parsed = JSON.parse(cached);
-                if (parsed.data && parsed.range === `${startStr}_${endStr}`) {
-                    setData(parsed.data);
-                    setLoading(false);
+            const knownCountry = userCountry || localStorage.getItem('binge_active_country');
+            if (knownCountry) {
+                const cached = localStorage.getItem(`binge_calendar_cache_${knownCountry}`);
+                if (cached) {
+                    const parsed = JSON.parse(cached);
+                    if (parsed.data && parsed.range === `${startStr}_${endStr}` && parsed.country === knownCountry) {
+                        setData(parsed.data);
+                        setLoading(false);
+                    }
                 }
             }
         } catch {
@@ -189,6 +202,20 @@ export default function CalendarPage() {
         }
 
         fetchCalendar();
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [startStr, endStr]);
+
+    useEffect(() => {
+        const onRegionChange = (e: Event) => {
+            const nextCountry = (e as CustomEvent<{ country?: string }>)?.detail?.country;
+            if (nextCountry) {
+                fetchCalendar(nextCountry);
+            } else {
+                fetchCalendar();
+            }
+        };
+        window.addEventListener('bingeRegionChanged', onRegionChange);
+        return () => window.removeEventListener('bingeRegionChanged', onRegionChange);
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [startStr, endStr]);
 
@@ -210,13 +237,19 @@ export default function CalendarPage() {
     const handleSync = async () => {
         setSyncing(true);
         try {
-            await api.post('/watchlist/activity/sync');
-            setTimeout(() => {
-                fetchCalendar();
-                setSyncing(false);
-            }, 1500);
+            let activeCountry = userCountry;
+            try {
+                const profileRes = await api.get('/users/me/');
+                activeCountry = profileRes.data.country || activeCountry || 'US';
+                setUserCountry(activeCountry);
+            } catch {
+                activeCountry = activeCountry || 'US';
+            }
+            await api.post(`/watchlist/activity/sync?country=${activeCountry}`);
+            await fetchCalendar(activeCountry);
         } catch (e) {
             console.error('Sync failed', e);
+        } finally {
             setSyncing(false);
         }
     };

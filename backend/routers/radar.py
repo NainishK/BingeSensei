@@ -8,6 +8,8 @@ import logging
 import models
 import schemas
 import tmdb_client
+import provider_utils
+import recommendations
 from database import get_db
 from dependencies import get_current_user
 from limiter import limiter
@@ -18,15 +20,6 @@ router = APIRouter(
     prefix="/watchlist",
     tags=["Release Radar & Calendar"]
 )
-
-def is_provider_in_subs(available_on: str | None, active_services: set[str]) -> bool:
-    if not available_on or not active_services:
-        return False
-    avail_lower = available_on.lower()
-    for s in active_services:
-        if s in avail_lower or avail_lower in s:
-            return True
-    return False
 
 def get_sub_status(sub: models.Subscription, today: date) -> tuple[str, int | None]:
     """Calculate subscription status: 'active', 'due_soon', or 'expired'."""
@@ -43,20 +36,146 @@ def get_sub_status(sub: models.Subscription, today: date) -> tuple[str, int | No
     else:
         return "active", diff_days
 
-def get_provider_sub_status(
-    available_on: str | None,
-    service_status_map: dict[str, tuple[str, int | None, models.Subscription]]
-) -> tuple[str, int | None, models.Subscription | None]:
+
+def resolve_watchlist_providers_for_country(
+    db: Session,
+    user_id: int,
+    items: list[models.WatchlistItem],
+    target_country: str,
+    force_refresh: bool = False,
+) -> dict[str, list[dict]]:
     """
-    Returns (status, days_left, subscription) where status is 'active', 'due_soon', 'expired', or 'none'.
+    Resolve and cache TMDB flatrate watch providers per (media_type, tmdb_id) for `target_country`.
+    Keeps multi-region availability isolated (e.g., IN vs US) without overwriting WatchlistItem.
     """
-    if not available_on or not service_status_map:
-        return "none", None, None
-    avail_lower = available_on.lower().strip()
-    for s_name, (st, days, sub_obj) in service_status_map.items():
-        if s_name in avail_lower or avail_lower in s_name:
-            return st, days, sub_obj
-    return "none", None, None
+    cache_key = f"radar_providers_{target_country}"
+    cached_map: dict[str, list[dict]] = {}
+    if not force_refresh:
+        existing = recommendations.get_cached_data_with_ttl(db, user_id, cache_key, ttl_hours=24)
+        if isinstance(existing, dict):
+            cached_map = dict(existing)
+
+    missing_items: list[models.WatchlistItem] = []
+    seen_fetch_keys: set[str] = set()
+    for item in items:
+        if not item.tmdb_id or not item.media_type:
+            continue
+        k = f"{item.media_type}:{item.tmdb_id}"
+        if k in seen_fetch_keys:
+            continue
+        if force_refresh or k not in cached_map:
+            seen_fetch_keys.add(k)
+            missing_items.append(item)
+
+    if missing_items:
+        from concurrent.futures import ThreadPoolExecutor
+
+        def _fetch_one(it: models.WatchlistItem):
+            k = f"{it.media_type}:{it.tmdb_id}"
+            try:
+                provs = tmdb_client.get_watch_providers(it.media_type, it.tmdb_id, region=target_country)
+                flatrate = (provs or {}).get("flatrate") or []
+                cleaned = [
+                    {
+                        "id": p.get("provider_id"),
+                        "name": provider_utils.canonicalize_provider_name(p.get("provider_name", ""), target_country),
+                    }
+                    for p in flatrate
+                    if p.get("provider_name")
+                ]
+                return k, cleaned, True
+            except Exception as e:
+                logger.warning(f"Failed fetching {target_country} providers for {k}: {e}")
+                return k, cached_map.get(k, []), False
+
+        changed = False
+        with ThreadPoolExecutor(max_workers=10) as executor:
+            for k, prov_list, ok in executor.map(_fetch_one, missing_items):
+                if ok or k not in cached_map:
+                    cached_map[k] = prov_list
+                    changed = True
+
+        if changed and cached_map:
+            recommendations.set_cached_data(db, user_id, cache_key, cached_map)
+
+    return cached_map
+
+
+def resolve_item_country_availability(
+    flatrate_objs: list[dict],
+    user_subs: list[models.Subscription],
+    service_status_map: dict[str, tuple[str, int | None, models.Subscription]],
+    target_country: str,
+) -> tuple[str | None, str, int | None, models.Subscription | None]:
+    """
+    Match a show's regional flatrate providers against the user's subscriptions in `target_country`.
+    Returns (display_provider_name, sub_status, days_left, matched_sub).
+    """
+    if not flatrate_objs:
+        return None, "none", None, None
+
+    status_priority = {"active": 3, "due_soon": 2, "expired": 1}
+    best_match: tuple[int, str, str, int | None, models.Subscription] | None = None
+
+    for sub in user_subs:
+        s_norm = sub.service_name.lower().strip()
+        st, days, canon_sub = service_status_map.get(s_norm, ("none", None, sub))
+        for p in flatrate_objs:
+            if provider_utils.match_provider_to_service(p.get("id"), p.get("name", ""), sub.service_name):
+                prio = status_priority.get(st, 0)
+                if best_match is None or prio > best_match[0]:
+                    best_match = (prio, canon_sub.service_name, st, days, canon_sub)
+                break
+
+    if best_match:
+        return best_match[1], best_match[2], best_match[3], best_match[4]
+
+    raw_names = [p.get("name", "") for p in flatrate_objs if p.get("name")]
+    primaries = provider_utils.filter_primary_providers(raw_names, target_country)
+    if primaries:
+        return primaries[0], "none", None, None
+
+    return raw_names[0] if raw_names else None, "none", None, None
+
+
+def _apply_release_data_to_item(item: models.WatchlistItem, data: dict) -> None:
+    """Apply fetched TMDB release metadata dictionary onto a WatchlistItem row without committing."""
+    if not data:
+        return
+
+    item.air_status = data.get("status")
+    if data.get("total_seasons"):
+        item.total_seasons = data["total_seasons"]
+    if data.get("total_episodes"):
+        item.total_episodes = data["total_episodes"]
+    if data.get("poster_path") and not item.poster_path:
+        item.poster_path = data["poster_path"]
+
+    last_air_str = data.get("last_air_date")
+    if last_air_str:
+        try:
+            item.last_air_date = datetime.strptime(last_air_str, "%Y-%m-%d").date()
+        except Exception:
+            pass
+    item.last_episode_season = data.get("last_episode_season")
+    item.last_episode_number = data.get("last_episode_number")
+    item.last_episode_name = data.get("last_episode_name")
+    item.last_episode_still = data.get("last_episode_still")
+
+    next_air_str = data.get("next_air_date")
+    if next_air_str:
+        try:
+            item.next_air_date = datetime.strptime(next_air_str, "%Y-%m-%d").date()
+        except Exception:
+            item.next_air_date = None
+    else:
+        item.next_air_date = None
+
+    item.next_episode_season = data.get("next_episode_season")
+    item.next_episode_number = data.get("next_episode_number")
+    item.next_episode_name = data.get("next_episode_name")
+    item.last_air_check = datetime.utcnow()
+
 
 def sync_show_release_info(db: Session, item: models.WatchlistItem):
     """Sync single TV show's release metadata from TMDB."""
@@ -66,60 +185,45 @@ def sync_show_release_info(db: Session, item: models.WatchlistItem):
         data = tmdb_client.get_tv_release_data(item.tmdb_id)
         if not data:
             return
-        
-        item.air_status = data.get("status")
-        if data.get("total_seasons"):
-            item.total_seasons = data["total_seasons"]
-        if data.get("total_episodes"):
-            item.total_episodes = data["total_episodes"]
-        if data.get("poster_path") and not item.poster_path:
-            item.poster_path = data["poster_path"]
-
-        # Parse last air date
-        last_air_str = data.get("last_air_date")
-        if last_air_str:
-            try:
-                item.last_air_date = datetime.strptime(last_air_str, "%Y-%m-%d").date()
-            except Exception:
-                pass
-        item.last_episode_season = data.get("last_episode_season")
-        item.last_episode_number = data.get("last_episode_number")
-        item.last_episode_name = data.get("last_episode_name")
-        item.last_episode_still = data.get("last_episode_still")
-
-        # Parse next air date
-        next_air_str = data.get("next_air_date")
-        if next_air_str:
-            try:
-                item.next_air_date = datetime.strptime(next_air_str, "%Y-%m-%d").date()
-            except Exception:
-                item.next_air_date = None
-        else:
-            item.next_air_date = None
-            
-        item.next_episode_season = data.get("next_episode_season")
-        item.next_episode_number = data.get("next_episode_number")
-        item.next_episode_name = data.get("next_episode_name")
-
-        item.last_air_check = datetime.utcnow()
+        _apply_release_data_to_item(item, data)
         db.commit()
     except Exception as e:
         logger.error(f"Error syncing release info for tmdb_id {item.tmdb_id}: {e}")
 
 def sync_user_radar(db: Session, user_id: int, force: bool = False):
-    """Syncs release info for followed and active TV shows."""
+    """Syncs release info concurrently for followed and active TV shows."""
     cutoff = datetime.utcnow() - timedelta(hours=18)
-    query = db.query(models.WatchlistItem).filter(
+    shows = db.query(models.WatchlistItem).filter(
         models.WatchlistItem.user_id == user_id,
         models.WatchlistItem.media_type == "tv"
-    )
-    shows = query.all()
-    for show in shows:
-        should_sync = show.is_followed or show.status in ["watching", "watched", "plan_to_watch", "paused"]
-        if not should_sync:
-            continue
-        if force or not show.last_air_check or show.last_air_check < cutoff:
-            sync_show_release_info(db, show)
+    ).all()
+
+    to_sync = [
+        show for show in shows
+        if (show.is_followed or show.status in ["watching", "watched", "plan_to_watch", "paused"])
+        and (force or not show.last_air_check or show.last_air_check < cutoff)
+    ]
+    if not to_sync:
+        return
+
+    from concurrent.futures import ThreadPoolExecutor
+
+    def _fetch_release(show: models.WatchlistItem):
+        try:
+            return show, tmdb_client.get_tv_release_data(show.tmdb_id)
+        except Exception as e:
+            logger.error(f"Error fetching release info for tmdb_id {show.tmdb_id}: {e}")
+            return show, None
+
+    updated = False
+    with ThreadPoolExecutor(max_workers=8) as executor:
+        for show, data in executor.map(_fetch_release, to_sync):
+            if data:
+                _apply_release_data_to_item(show, data)
+                updated = True
+
+    if updated:
+        db.commit()
 
 def bg_sync_user_radar(user_id: int, force: bool = False):
     """Dedicated background task worker with isolated DB session."""
@@ -195,6 +299,9 @@ def get_activity_drops(
     ).all()
 
     radar_settings = get_user_radar_settings(current_user)
+    provider_map = resolve_watchlist_providers_for_country(
+        db, current_user.id, watchlist_items, target_country
+    )
 
     fresh_drops: list[schemas.ActivityDrop] = []
     imminent_drops: list[schemas.ActivityDrop] = []
@@ -204,7 +311,10 @@ def get_activity_drops(
     seen_reel_ids = set()
 
     for item in watchlist_items:
-        sub_status, sub_days, _ = get_provider_sub_status(item.available_on, service_status_map)
+        flatrate_objs = provider_map.get(f"{item.media_type}:{item.tmdb_id}", [])
+        resolved_avail, sub_status, sub_days, _ = resolve_item_country_availability(
+            flatrate_objs, user_subs, service_status_map, target_country
+        )
         is_sub_match = (sub_status in ("active", "due_soon"))
 
         # 1. Resurrected Shows: Marked 'watched', but a brand-new season has since premiered!
@@ -240,7 +350,7 @@ def get_activity_drops(
                     title=item.title,
                     media_type=item.media_type,
                     poster_path=item.poster_path,
-                    available_on=item.available_on,
+                    available_on=resolved_avail,
                     is_on_active_subscription=is_sub_match,
                     subscription_status=sub_status,
                     drop_type="resurrected",
@@ -278,7 +388,7 @@ def get_activity_drops(
                             title=item.title,
                             media_type=item.media_type,
                             poster_path=item.poster_path,
-                            available_on=item.available_on,
+                            available_on=resolved_avail,
                             is_on_active_subscription=is_sub_match,
                             subscription_status=sub_status,
                             drop_type=drop_type,
@@ -311,7 +421,7 @@ def get_activity_drops(
                             title=item.title,
                             media_type=item.media_type,
                             poster_path=item.poster_path,
-                            available_on=item.available_on,
+                            available_on=resolved_avail,
                             is_on_active_subscription=is_sub_match,
                             subscription_status=sub_status,
                             drop_type=drop_type,
@@ -340,12 +450,12 @@ def get_activity_drops(
                     title=item.title,
                     media_type="movie",
                     poster_path=item.poster_path,
-                    available_on=item.available_on,
+                    available_on=resolved_avail,
                     is_on_active_subscription=True,
                     subscription_status=sub_status,
                     drop_type="new_season",
                     season_number=1,
-                    episode_name=f"Streaming on {item.available_on}",
+                    episode_name=f"Streaming on {resolved_avail}",
                     air_date=item.added_at.date() if item.added_at else today,
                     days_relative=-added_days,
                     status=item.status,
@@ -491,12 +601,28 @@ def get_calendar(
     service_upcoming_drops_count: dict[str, int] = {s.service_name: 0 for s in user_subs}
     seen_episodes: set[tuple[int, int, int]] = set()
 
+    calendar_provider_items = [it for it, _ in candidate_items] or items
+    provider_map = resolve_watchlist_providers_for_country(
+        db, current_user.id, calendar_provider_items, target_country
+    )
+
+    def _record_drop_provider(avail_label: str | None, matched_sub: models.Subscription | None, diff_days: int):
+        if avail_label:
+            service_distribution[avail_label] = service_distribution.get(avail_label, 0) + 1
+        if matched_sub and matched_sub.service_name in service_drops_count:
+            service_drops_count[matched_sub.service_name] += 1
+            if diff_days >= 0:
+                service_upcoming_drops_count[matched_sub.service_name] += 1
+
     for item in items:
         # Include any TV show with releases in this window (exclude dropped unless explicitly followed)
         if item.status == "dropped" and not item.is_followed:
             continue
 
-        sub_status, sub_days, sub_obj = get_provider_sub_status(item.available_on, service_status_map)
+        flatrate_objs = provider_map.get(f"{item.media_type}:{item.tmdb_id}", [])
+        resolved_avail, sub_status, sub_days, sub_obj = resolve_item_country_availability(
+            flatrate_objs, user_subs, service_status_map, target_country
+        )
         is_sub_match = (sub_status in ("active", "due_soon"))
 
         # 1. Fetch detailed season episodes for active/recent shows
@@ -537,7 +663,7 @@ def get_calendar(
                             title=item.title,
                             media_type=item.media_type,
                             poster_path=item.poster_path,
-                            available_on=item.available_on,
+                            available_on=resolved_avail,
                             is_on_active_subscription=is_sub_match,
                             subscription_status=sub_status,
                             drop_type=drop_type,
@@ -553,14 +679,7 @@ def get_calendar(
                             is_followed=bool(item.is_followed)
                         )
                         events_by_date.setdefault(air_str, []).append(drop)
-
-                        if item.available_on:
-                            service_distribution[item.available_on] = service_distribution.get(item.available_on, 0) + 1
-                            for s_name in service_drops_count:
-                                if s_name.lower() in item.available_on.lower() or item.available_on.lower() in s_name.lower():
-                                    service_drops_count[s_name] += 1
-                                    if diff >= 0:
-                                        service_upcoming_drops_count[s_name] += 1
+                        _record_drop_provider(resolved_avail, sub_obj, diff)
 
         # 2. Fallback to single last_air_date / next_air_date if season episodes returned no hits
         if not found_season_drops:
@@ -578,7 +697,7 @@ def get_calendar(
                         title=item.title,
                         media_type=item.media_type,
                         poster_path=item.poster_path,
-                        available_on=item.available_on,
+                        available_on=resolved_avail,
                         is_on_active_subscription=is_sub_match,
                         subscription_status=sub_status,
                         drop_type="new_season" if item.last_episode_number == 1 else "new_episode",
@@ -594,13 +713,7 @@ def get_calendar(
                         is_followed=bool(item.is_followed)
                     )
                     events_by_date.setdefault(d_str, []).append(drop)
-                    if item.available_on:
-                        service_distribution[item.available_on] = service_distribution.get(item.available_on, 0) + 1
-                        for s_name in service_drops_count:
-                            if s_name.lower() in item.available_on.lower() or item.available_on.lower() in s_name.lower():
-                                service_drops_count[s_name] += 1
-                                if diff >= 0:
-                                    service_upcoming_drops_count[s_name] += 1
+                    _record_drop_provider(resolved_avail, sub_obj, diff)
 
             if item.next_air_date and start_date <= item.next_air_date <= end_date:
                 ep_s = item.next_episode_season or 1
@@ -616,7 +729,7 @@ def get_calendar(
                         title=item.title,
                         media_type=item.media_type,
                         poster_path=item.poster_path,
-                        available_on=item.available_on,
+                        available_on=resolved_avail,
                         is_on_active_subscription=is_sub_match,
                         subscription_status=sub_status,
                         drop_type="new_season" if item.next_episode_number == 1 else "upcoming",
@@ -631,13 +744,7 @@ def get_calendar(
                         is_followed=bool(item.is_followed)
                     )
                     events_by_date.setdefault(d_str, []).append(drop)
-                    if item.available_on:
-                        service_distribution[item.available_on] = service_distribution.get(item.available_on, 0) + 1
-                        for s_name in service_drops_count:
-                            if s_name.lower() in item.available_on.lower() or item.available_on.lower() in s_name.lower():
-                                service_drops_count[s_name] += 1
-                                if diff >= 0:
-                                    service_upcoming_drops_count[s_name] += 1
+                    _record_drop_provider(resolved_avail, sub_obj, diff)
 
     events = [
         schemas.CalendarEvent(date=d, drops=drops)
@@ -815,15 +922,22 @@ def resurrect_show(
 
 @router.post("/activity/sync")
 def force_sync_releases(
-    background_tasks: BackgroundTasks,
+    country: str = Query(None, description="Target country for regional provider sync"),
     db: Session = Depends(get_db),
     current_user: models.User = Depends(get_current_user)
 ):
     """
-    Force sync release data for all followed and watching TV shows.
+    Force sync TMDB release data and regional streaming providers for the active country.
     """
-    background_tasks.add_task(bg_sync_user_radar, current_user.id, True)
-    return {"status": "success", "message": "Release sync scheduled in background."}
+    target_country = (country or current_user.country or "US").upper().strip()
+    sync_user_radar(db, current_user.id, True)
+    watchlist_items = db.query(models.WatchlistItem).filter(
+        models.WatchlistItem.user_id == current_user.id
+    ).all()
+    resolve_watchlist_providers_for_country(
+        db, current_user.id, watchlist_items, target_country, force_refresh=True
+    )
+    return {"status": "success", "country": target_country, "message": "Release radar and regional providers synced."}
 
 @router.get("/user/radar-settings", response_model=schemas.UserRadarSettings)
 def get_radar_settings(

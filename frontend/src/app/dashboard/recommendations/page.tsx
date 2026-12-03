@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState, useRef } from 'react';
+import Link from 'next/link';
 import api from '@/lib/api';
 import styles from './recommendations.module.css';
 import { Recommendation } from '@/lib/types';
@@ -642,31 +643,29 @@ export default function RecommendationsPage() {
 
                 return (
                     <div
-                        className={`${styles.heroShowcase} ${isDragging ? styles.heroShowcaseDragging : ''}`}
+                        className={`${styles.heroShowcase} ${!currentHero ? styles.heroShowcaseEmpty : ''} ${currentHero && isDragging ? styles.heroShowcaseDragging : ''}`}
                         onMouseEnter={() => setIsHeroHovered(true)}
                         onMouseLeave={() => setIsHeroHovered(false)}
-                        onPointerDown={handleHeroPointerDown}
-                        onPointerMove={handleHeroPointerMove}
-                        onPointerUp={handleHeroPointerUp}
-                        onPointerCancel={handleHeroPointerUp}
+                        onPointerDown={currentHero ? handleHeroPointerDown : undefined}
+                        onPointerMove={currentHero ? handleHeroPointerMove : undefined}
+                        onPointerUp={currentHero ? handleHeroPointerUp : undefined}
+                        onPointerCancel={currentHero ? handleHeroPointerUp : undefined}
                         onDragStart={(e) => e.preventDefault()}
                     >
-                        {/* Continuous 3-Slide Track */}
-                        <div
-                            className={styles.heroSliderTrack}
-                            style={{
-                                transform: trackTransform,
-                                transition: trackTransition
-                            }}
-                        >
-                            {hasMultiple && prevHeroRec && renderHeroSlide(prevHeroRec, prevHeroIndex, false, styles.heroSlidePrev)}
-                            {currentHero ? renderHeroSlide(currentHero, safeHeroIndex, true, styles.heroSlideCurr) : (
-                                <div className={styles.emptyHeroState}>
-                                    <p>No trending content available for this filter.</p>
-                                </div>
-                            )}
-                            {hasMultiple && nextHeroRec && renderHeroSlide(nextHeroRec, nextHeroIndex, false, styles.heroSlideNext)}
-                        </div>
+                        {/* Continuous 3-Slide Track (only mounted when at least 1 slide matches) */}
+                        {currentHero && (
+                            <div
+                                className={styles.heroSliderTrack}
+                                style={{
+                                    transform: trackTransform,
+                                    transition: trackTransition
+                                }}
+                            >
+                                {hasMultiple && prevHeroRec && renderHeroSlide(prevHeroRec, prevHeroIndex, false, styles.heroSlidePrev)}
+                                {renderHeroSlide(currentHero, safeHeroIndex, true, styles.heroSlideCurr)}
+                                {hasMultiple && nextHeroRec && renderHeroSlide(nextHeroRec, nextHeroIndex, false, styles.heroSlideNext)}
+                            </div>
+                        )}
 
                         {/* Top Bar inside Hero: Filter Pills on Left, Separated Search Control on Right */}
                         <div className={styles.heroTopBar} data-interactive="true">
@@ -752,50 +751,89 @@ export default function RecommendationsPage() {
                             </div>
                         </div>
 
-                        <div className={styles.heroControlsRow} data-interactive="true">
-                            <div className={styles.heroIndicators}>
-                                {filteredTrendingRecs.map((_, idx) => {
-                                    const isActive = idx === safeHeroIndex;
-                                    return (
-                                        <button
-                                            key={idx}
-                                            type="button"
-                                            aria-label={`Slide ${idx + 1}`}
-                                            className={`${styles.heroDash} ${isActive ? styles.heroDashActive : ''}`}
-                                            onClick={() => {
-                                                if (!isAnimating) setHeroIndex(idx);
-                                            }}
-                                        >
-                                            {isActive && (
-                                                <span
-                                                    key={`progress-${safeHeroIndex}`}
-                                                    className={`${styles.heroDashProgressBar} ${isHeroHovered ? styles.heroDashPaused : ''}`}
-                                                />
-                                            )}
-                                        </button>
-                                    );
-                                })}
+                        {!currentHero && (
+                            <div className={styles.emptyHeroState} data-interactive="true">
+                                <div className={styles.emptyHeroIcon}>
+                                    {trendingTab === 'subscriptions' ? <Tv size={24} /> : <Globe size={24} />}
+                                </div>
+                                <h3 className={styles.emptyHeroTitle}>
+                                    {trendingTab === 'subscriptions'
+                                        ? 'No trending matches on your active subscriptions'
+                                        : 'No trending titles match this filter'}
+                                </h3>
+                                <p className={styles.emptyHeroDesc}>
+                                    {trendingTab === 'subscriptions'
+                                        ? 'None of this week’s top trending titles matched your active plans in this region yet.'
+                                        : 'Try switching filters or refreshing recommendations to explore trending releases.'}
+                                </p>
+                                <div className={styles.emptyHeroActions}>
+                                    <button
+                                        type="button"
+                                        className={styles.emptyHeroPrimaryBtn}
+                                        onClick={() => {
+                                            setTrendingTab('all');
+                                            setHeroIndex(0);
+                                        }}
+                                    >
+                                        <Layers size={15} /> View All Trending
+                                    </button>
+                                    {trendingTab === 'subscriptions' && (
+                                        <Link href="/dashboard/subscriptions" className={styles.emptyHeroSecondaryBtn}>
+                                            <Tv size={15} /> Manage Subscriptions
+                                        </Link>
+                                    )}
+                                </div>
                             </div>
+                        )}
 
-                            <div className={styles.heroArrows}>
-                                <button
-                                    type="button"
-                                    aria-label="Previous slide"
-                                    className={styles.heroArrowBtn}
-                                    onClick={handlePrevSlide}
-                                >
-                                    <ChevronLeft size={18} />
-                                </button>
-                                <button
-                                    type="button"
-                                    aria-label="Next slide"
-                                    className={styles.heroArrowBtn}
-                                    onClick={handleNextSlide}
-                                >
-                                    <ChevronRight size={18} />
-                                </button>
+                        {currentHero && (
+                            <div className={styles.heroControlsRow} data-interactive="true">
+                                <div className={styles.heroIndicators}>
+                                    {filteredTrendingRecs.map((_, idx) => {
+                                        const isActive = idx === safeHeroIndex;
+                                        return (
+                                            <button
+                                                key={idx}
+                                                type="button"
+                                                aria-label={`Slide ${idx + 1}`}
+                                                className={`${styles.heroDash} ${isActive ? styles.heroDashActive : ''}`}
+                                                onClick={() => {
+                                                    if (!isAnimating) setHeroIndex(idx);
+                                                }}
+                                            >
+                                                {isActive && (
+                                                    <span
+                                                        key={`progress-${safeHeroIndex}`}
+                                                        className={`${styles.heroDashProgressBar} ${isHeroHovered ? styles.heroDashPaused : ''}`}
+                                                    />
+                                                )}
+                                            </button>
+                                        );
+                                    })}
+                                </div>
+
+                                {hasMultiple && (
+                                    <div className={styles.heroArrows}>
+                                        <button
+                                            type="button"
+                                            aria-label="Previous slide"
+                                            className={styles.heroArrowBtn}
+                                            onClick={handlePrevSlide}
+                                        >
+                                            <ChevronLeft size={18} />
+                                        </button>
+                                        <button
+                                            type="button"
+                                            aria-label="Next slide"
+                                            className={styles.heroArrowBtn}
+                                            onClick={handleNextSlide}
+                                        >
+                                            <ChevronRight size={18} />
+                                        </button>
+                                    </div>
+                                )}
                             </div>
-                        </div>
+                        )}
                     </div>
                 );
             })()}

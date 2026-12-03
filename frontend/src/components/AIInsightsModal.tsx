@@ -707,12 +707,12 @@ const AIInsightsModal: React.FC<AIInsightsModalProps> = ({ isOpen, onClose, watc
                                                                             <h4 className={styles.strategyTitle}>{cardTitle}</h4>
                                                                             <p className={styles.strategyReason}>{item.reason}</p>
                                                                             <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem' }}>
-                                                                                {item.savings && item.savings > 0 && item.action !== 'Add' && (
+                                                                                {(item.savings ?? 0) > 0 && item.action !== 'Add' && (
                                                                                     <span className={styles.savingsTag} style={{ color: '#166534', background: '#dcfce7', borderColor: '#86efac' }}>
                                                                                         Save {itemSymbol}{item.savings}{cycleSuffix}
                                                                                     </span>
                                                                                 )}
-                                                                                {item.estimated_cost && item.estimated_cost > 0 && (item.action === 'Add' || item.action === 'Replace') && (
+                                                                                {(item.estimated_cost ?? 0) > 0 && (item.action === 'Add' || item.action === 'Replace') && (
                                                                                     <span className={styles.costTag}>
                                                                                         Plan from {itemSymbol}{item.estimated_cost}{cycleSuffix}
                                                                                     </span>

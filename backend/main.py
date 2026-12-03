@@ -86,28 +86,29 @@ def convert_to_usd(amount: float, currency_or_country: str) -> float:
     rate = CURRENCY_TO_USD_RATES.get(code, 1.0)
     return amount / rate
 
-def invalidate_insights_cache(db: Session, user_id: int, include_similar: bool = False):
-    """Invalidate cached Unified Insights (and optionally You Might Like) when user data changes."""
+def invalidate_insights_cache(db: Session, user_id: int, include_similar: bool = False, include_dashboard: bool = False):
+    """Invalidate cached insights/dashboard recommendations when user subscriptions or preferences change."""
+    from sqlalchemy import or_
     query = db.query(models.RecommendationCache).filter(
         models.RecommendationCache.user_id == user_id
     )
+    filters = [models.RecommendationCache.category.like("unified_insights_%")]
     if include_similar:
-        query = query.filter(
-            (models.RecommendationCache.category.like("unified_insights_%")) |
-            (models.RecommendationCache.category.like("similar_%"))
-        )
-    else:
-        query = query.filter(models.RecommendationCache.category.like("unified_insights_%"))
+        filters.append(models.RecommendationCache.category.like("similar_%"))
+    if include_dashboard:
+        filters.append(models.RecommendationCache.category.like("dashboard_%"))
+        filters.append(models.RecommendationCache.category.like("trending_%"))
+    query = query.filter(or_(*filters))
     query.delete(synchronize_session=False)
     db.commit()
 
-def bg_refresh_recs(user_id: int):
+def bg_refresh_recs(user_id: int, force_trending: bool = False):
     try:
         from database import SessionLocal
         import recommendations
         bg_db = SessionLocal()
         try:
-            recommendations.refresh_recommendations(bg_db, user_id, force=True)
+            recommendations.refresh_recommendations(bg_db, user_id, force=True, force_trending=force_trending)
         finally:
             bg_db.close()
     except Exception as e:
@@ -721,8 +722,8 @@ def create_subscription(subscription: schemas.SubscriptionCreate, background_tas
     if service:
         sub.logo_url = service.logo_url
 
-    invalidate_insights_cache(db, current_user.id)
-    background_tasks.add_task(bg_refresh_recs, current_user.id)
+    invalidate_insights_cache(db, current_user.id, include_dashboard=True)
+    background_tasks.add_task(bg_refresh_recs, current_user.id, True)
     
     return sub
 
@@ -750,8 +751,8 @@ def delete_subscription(subscription_id: int, background_tasks: BackgroundTasks,
     if db_sub is None:
         raise HTTPException(status_code=404, detail="Subscription not found")
 
-    invalidate_insights_cache(db, current_user.id)
-    background_tasks.add_task(bg_refresh_recs, current_user.id)
+    invalidate_insights_cache(db, current_user.id, include_dashboard=True)
+    background_tasks.add_task(bg_refresh_recs, current_user.id, True)
     
     return db_sub
 
@@ -761,8 +762,8 @@ def update_subscription(subscription_id: int, subscription: schemas.Subscription
     if db_sub is None:
         raise HTTPException(status_code=404, detail="Subscription not found")
 
-    invalidate_insights_cache(db, current_user.id)
-    background_tasks.add_task(bg_refresh_recs, current_user.id)
+    invalidate_insights_cache(db, current_user.id, include_dashboard=True)
+    background_tasks.add_task(bg_refresh_recs, current_user.id, True)
     
     return db_sub
 
