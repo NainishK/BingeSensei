@@ -43,6 +43,8 @@ export interface Recommendation {
     genre_ids?: number[];
     original_language?: string;
     billing_cycle?: string;
+    billing_status?: 'active' | 'due_soon' | 'renewal_due';
+    days_until_renewal?: number | null;
 }
 
 export interface Service {

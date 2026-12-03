@@ -3,7 +3,7 @@
 import React, { useEffect, useState, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import api from '@/lib/api';
-import { Search, X, Clock, Loader2, Film, Tv, Star, Plus, ChevronDown, Info, Check, Trash2 } from 'lucide-react';
+import { Search, X, Clock, Loader2, Film, Tv, Star, Plus, ChevronDown, ChevronLeft, Info, Check, Trash2 } from 'lucide-react';
 import { STATUS_COLORS } from '@/lib/statusColors';
 import StarRating from './StarRating';
 import MediaDetailsModal from './MediaDetailsModal';
@@ -63,6 +63,36 @@ export default function InlineMediaSearch({
     const searchContainerRef = useRef<HTMLDivElement>(null);
     const searchInputRef = useRef<HTMLInputElement>(null);
     const searchStatusDropdownRef = useRef<HTMLDivElement>(null);
+    const categoryTabRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+    const [tabIndicatorStyle, setTabIndicatorStyle] = useState<{
+        left: number;
+        top: number;
+        width: number;
+        height: number;
+        opacity: number;
+    }>({ left: 0, top: 0, width: 0, height: 0, opacity: 0 });
+
+    useEffect(() => {
+        if (!isSearchOpen) return;
+        const updateTabIndicator = () => {
+            const el = categoryTabRefs.current[searchCategory];
+            if (el && el.offsetWidth > 0) {
+                setTabIndicatorStyle({
+                    left: el.offsetLeft,
+                    top: el.offsetTop,
+                    width: el.offsetWidth,
+                    height: el.offsetHeight,
+                    opacity: 1,
+                });
+            }
+        };
+        const rafId = requestAnimationFrame(updateTabIndicator);
+        window.addEventListener('resize', updateTabIndicator);
+        return () => {
+            cancelAnimationFrame(rafId);
+            window.removeEventListener('resize', updateTabIndicator);
+        };
+    }, [searchCategory, isSearchOpen, searchResults.length]);
 
     const closeSearchStatusDropdown = () => {
         setSearchStatusDropdownId(null);
@@ -331,14 +361,26 @@ export default function InlineMediaSearch({
                                     setSearchQuery('');
                                 }}
                                 title="Close search"
+                                aria-label="Close search"
                             >
-                                <X size={15} />
+                                <ChevronLeft size={16} />
                             </button>
                         </div>
 
                         <div className={styles.searchDropdownPanel}>
                             <div className={styles.searchCategoryTabs}>
+                                <span
+                                    aria-hidden="true"
+                                    className={styles.searchCategoryIndicator}
+                                    style={{
+                                        transform: `translate3d(${tabIndicatorStyle.left}px, ${tabIndicatorStyle.top}px, 0)`,
+                                        width: tabIndicatorStyle.width ? `${tabIndicatorStyle.width}px` : undefined,
+                                        height: tabIndicatorStyle.height ? `${tabIndicatorStyle.height}px` : undefined,
+                                        opacity: tabIndicatorStyle.opacity,
+                                    }}
+                                />
                                 <button
+                                    ref={(el) => { categoryTabRefs.current['all'] = el; }}
                                     type="button"
                                     className={`${styles.searchCategoryTab} ${searchCategory === 'all' ? styles.searchCategoryTabActive : ''}`}
                                     onClick={() => setSearchCategory('all')}
@@ -347,6 +389,7 @@ export default function InlineMediaSearch({
                                     {searchResults.length > 0 && <span className={styles.searchCategoryCount}>{searchResults.length}</span>}
                                 </button>
                                 <button
+                                    ref={(el) => { categoryTabRefs.current['movie'] = el; }}
                                     type="button"
                                     className={`${styles.searchCategoryTab} ${searchCategory === 'movie' ? styles.searchCategoryTabActive : ''}`}
                                     onClick={() => setSearchCategory('movie')}
@@ -359,6 +402,7 @@ export default function InlineMediaSearch({
                                     )}
                                 </button>
                                 <button
+                                    ref={(el) => { categoryTabRefs.current['tv'] = el; }}
                                     type="button"
                                     className={`${styles.searchCategoryTab} ${searchCategory === 'tv' ? styles.searchCategoryTabActive : ''}`}
                                     onClick={() => setSearchCategory('tv')}
@@ -371,6 +415,7 @@ export default function InlineMediaSearch({
                                     )}
                                 </button>
                                 <button
+                                    ref={(el) => { categoryTabRefs.current['anime'] = el; }}
                                     type="button"
                                     className={`${styles.searchCategoryTab} ${searchCategory === 'anime' ? styles.searchCategoryTabActive : ''}`}
                                     onClick={() => setSearchCategory('anime')}

@@ -273,6 +273,7 @@
 
 /* Category Tabs */
 .searchCategoryTabs {
+    position: relative;
     display: flex;
     align-items: center;
     gap: 6px;
@@ -280,6 +281,36 @@
     margin-bottom: 10px;
     border-bottom: 1px solid rgba(255, 255, 255, 0.08);
     overflow-x: auto;
+    scrollbar-width: none;
+}
+
+.searchCategoryTabs::-webkit-scrollbar {
+    display: none;
+}
+
+.searchCategoryIndicator {
+    position: absolute;
+    top: 0;
+    left: 0;
+    border-radius: 8px;
+    pointer-events: none;
+    z-index: 0;
+    box-sizing: border-box;
+    background: rgba(99, 102, 241, 0.24);
+    border: 1px solid rgba(129, 140, 248, 0.45);
+    box-shadow: 0 2px 10px rgba(99, 102, 241, 0.2);
+    transition:
+        transform 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+        width 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+        height 0.2s ease,
+        opacity 0.16s ease;
+    will-change: transform, width;
+}
+
+:global([data-theme='light']) .searchCategoryIndicator {
+    background: rgba(99, 102, 241, 0.14);
+    border-color: rgba(99, 102, 241, 0.34);
+    box-shadow: 0 1px 6px rgba(99, 102, 241, 0.12);
 }
 
 :global([data-theme='light']) .searchCategoryTabs {
@@ -287,15 +318,17 @@
 }
 
 .searchCategoryTab {
+    position: relative;
+    z-index: 1;
     background: transparent;
     border: none;
     color: #94a3b8;
-    padding: 4px 10px;
+    padding: 5px 11px;
     border-radius: 8px;
     font-size: 0.82rem;
     font-weight: 500;
     cursor: pointer;
-    transition: all 0.15s ease;
+    transition: color 0.18s ease, background-color 0.18s ease;
     white-space: nowrap;
 }
 
@@ -310,14 +343,12 @@
 }
 
 .searchCategoryTabActive {
-    background: rgba(255, 255, 255, 0.14);
     color: #ffffff;
     font-weight: 600;
 }
 
 :global([data-theme='light']) .searchCategoryTabActive {
-    background: rgba(0, 0, 0, 0.08);
-    color: #0f172a;
+    color: #312e81;
 }
 
 .searchCategoryCount {

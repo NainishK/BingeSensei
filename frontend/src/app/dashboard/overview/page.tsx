@@ -1,8 +1,9 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import Link from 'next/link';
 import api from '@/lib/api';
-import { PlusCircle, Info, Sparkles, TrendingUp, Wallet, Search, BarChart2, Play, Tv, Check, Plus, Minus, Star, Film, ChevronRight, AlertTriangle } from 'lucide-react';
+import { PlusCircle, Info, Sparkles, TrendingUp, Wallet, Search, BarChart2, Play, Tv, Check, Plus, Minus, Star, Film, ChevronRight } from 'lucide-react';
 import MediaCard from '@/components/MediaCard';
 import styles from '../dashboard.module.css';
 import { useRecommendations } from '@/context/RecommendationsContext';
@@ -27,6 +28,42 @@ interface SpendingCategory {
     color: string;
 }
 
+
+interface ServiceAccent {
+    color: string;
+    soft: string;
+    border: string;
+}
+
+function getServiceAccent(serviceName: string): ServiceAccent {
+    const key = (serviceName || '').toLowerCase();
+    if (key.includes('netflix')) {
+        return { color: '#ef4444', soft: 'rgba(239, 68, 68, 0.12)', border: 'rgba(239, 68, 68, 0.28)' };
+    }
+    if (key.includes('crunchyroll')) {
+        return { color: '#f97316', soft: 'rgba(249, 115, 22, 0.12)', border: 'rgba(249, 115, 22, 0.28)' };
+    }
+    if (key.includes('hotstar') || key.includes('disney')) {
+        return { color: '#38bdf8', soft: 'rgba(56, 189, 248, 0.12)', border: 'rgba(56, 189, 248, 0.28)' };
+    }
+    if (key.includes('prime') || key.includes('amazon')) {
+        return { color: '#0ea5e9', soft: 'rgba(14, 165, 233, 0.12)', border: 'rgba(14, 165, 233, 0.28)' };
+    }
+    if (key.includes('apple')) {
+        return { color: '#cbd5e1', soft: 'rgba(203, 213, 225, 0.1)', border: 'rgba(203, 213, 225, 0.24)' };
+    }
+    if (key.includes('youtube')) {
+        return { color: '#f43f5e', soft: 'rgba(244, 63, 94, 0.12)', border: 'rgba(244, 63, 94, 0.28)' };
+    }
+    return { color: '#818cf8', soft: 'rgba(99, 102, 241, 0.12)', border: 'rgba(99, 102, 241, 0.26)' };
+}
+
+function isQuickWatchAnime(item: any): boolean {
+    if (!item || item.original_language !== 'ja') return false;
+    if (Array.isArray(item.genre_ids)) return item.genre_ids.includes(16);
+    if (typeof item.genre_ids === 'string') return item.genre_ids.includes('16');
+    return false;
+}
 
 const SERVICE_DOMAINS: Record<string, string> = {
     'Netflix': 'netflix.com',
@@ -63,11 +100,13 @@ export default function DashboardOverview() {
     const [localWatchNowRecs, setLocalWatchNowRecs] = useState<any[]>([]);
     const [selectedItemForModal, setSelectedItemForModal] = useState<any>(null);
 
-    const cancelRecs = (dashboardRecs || []).filter(r => r.type === 'cancel' && r.service_name !== 'YouTube Premium');
-
     useEffect(() => {
         if (dashboardRecs) {
-            setLocalWatchNowRecs(dashboardRecs.filter(r => r.type === 'watch_now').slice(0, 3));
+            const watchNow = dashboardRecs
+                .filter(r => r.type === 'watch_now')
+                .sort((a, b) => (a.billing_status === 'renewal_due' ? 1 : 0) - (b.billing_status === 'renewal_due' ? 1 : 0))
+                .slice(0, 3);
+            setLocalWatchNowRecs(watchNow);
         }
     }, [dashboardRecs]);
 
@@ -461,35 +500,6 @@ export default function DashboardOverview() {
                 </div>
             )}
 
-            {/* Unused Subscriptions */}
-            {cancelRecs.length > 0 && (
-                <div style={{ marginBottom: '2rem' }}>
-                    <h2 className={styles.sectionTitle} style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '1.25rem', color: '#ef4444' }}>
-                        <AlertTriangle size={20} />
-                        <span>Unused Subscriptions</span>
-                    </h2>
-                    <div className={styles.unusedGrid}>
-                        {cancelRecs.map((rec, index) => (
-                            <div key={index} className={styles.unusedCard}>
-                                <div className={styles.unusedCardHeader}>
-                                    <div className={styles.serviceIdentity}>
-                                        <ServiceIcon name={rec.service_name} logoUrl={rec.logo_url} />
-                                        <h4 className={styles.serviceName}>{rec.service_name}</h4>
-                                    </div>
-                                    <span className={styles.unusedSaveBadge}>
-                                        Save {formatCurrency(rec.savings || 0, user?.country || 'US')}
-                                        <span style={{ fontSize: '0.8em', opacity: 0.9, fontWeight: 500 }}>
-                                            {rec.billing_cycle?.toLowerCase() === 'yearly' ? '/yr' : '/mo'}
-                                        </span>
-                                    </span>
-                                </div>
-                                <p className={styles.unusedReason}>{rec.reason}</p>
-                            </div>
-                        ))}
-                    </div>
-                </div>
-            )}
-
             {/* Coverage Dashboard */}
             <div style={{ marginBottom: '2rem' }}>
                 <h2 className={styles.sectionTitle} style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '1.25rem' }}>
@@ -511,16 +521,43 @@ export default function DashboardOverview() {
                     <p>Loading...</p>
                 ) : localWatchNowRecs.length > 0 ? (
                     <div className={styles.recGrid}>
-                        {localWatchNowRecs.map((rec, index) => (
-                            <div key={index} className={styles.recCard}>
+                        {localWatchNowRecs.map((rec, index) => {
+                            const accent = getServiceAccent(rec.service_name);
+                            const cardStyle = {
+                                '--svc-accent': accent.color,
+                                '--svc-soft': accent.soft,
+                                '--svc-border': accent.border,
+                            } as React.CSSProperties;
+                            return (
+                            <div key={index} className={`${styles.recCard} ${styles.recCardAccented}`} style={cardStyle}>
                                 <div className={styles.recHeader} style={{ borderBottom: 'none', marginBottom: '0.25rem', paddingBottom: '0.5rem' }}>
                                     <div className={styles.serviceIdentity}>
                                         <ServiceIcon name={rec.service_name} logoUrl={rec.logo_url} />
                                         <h4 className={styles.serviceName}>{rec.service_name}</h4>
                                     </div>
-                                    <span className={styles.badge}>
-                                        Available Now
-                                    </span>
+                                    {rec.billing_status === 'renewal_due' ? (
+                                        <Link
+                                            href="/dashboard/subscriptions"
+                                            className={`${styles.badge} ${styles.badgeRenewalNeeded}`}
+                                            title="Subscription expired - click to renew"
+                                        >
+                                            Renewal Due
+                                        </Link>
+                                    ) : rec.billing_status === 'due_soon' ? (
+                                        <Link
+                                            href="/dashboard/subscriptions"
+                                            className={`${styles.badge} ${styles.badgeDueSoon}`}
+                                            title={typeof rec.days_until_renewal === 'number'
+                                                ? `Renews in ${rec.days_until_renewal} day${rec.days_until_renewal === 1 ? '' : 's'}`
+                                                : 'Renewal due soon'}
+                                        >
+                                            Due Soon
+                                        </Link>
+                                    ) : (
+                                        <span className={styles.badge}>
+                                            Available Now
+                                        </span>
+                                    )}
                                 </div>
 
                                  <div className={styles.quickWatchContainer}>
@@ -543,6 +580,13 @@ export default function DashboardOverview() {
 
                                          const titleText = item.title || item.name || 'Untitled';
                                          const isTv = item.media_type === 'tv';
+                                         const isAnime = isQuickWatchAnime(item);
+                                         const typeLabel = isAnime ? 'ANIME' : isTv ? 'TV' : 'MOVIE';
+                                         const typeClass = isAnime
+                                             ? styles.compactTypeAnime
+                                             : isTv
+                                             ? styles.compactTypeTv
+                                             : styles.compactTypeMovie;
                                          const hasProgress = isTv && (item.total_episodes > 0 || item.current_season_episodes > 0);
                                          const progressPct = item.progress_pct !== undefined 
                                              ? item.progress_pct 
@@ -589,8 +633,8 @@ export default function DashboardOverview() {
                                                      </div>
 
                                                      <div className={styles.compactMetaRow}>
-                                                         <span className={styles.compactType}>
-                                                             {item.media_type === 'tv' ? 'TV' : 'Movie'}
+                                                         <span className={`${styles.compactType} ${typeClass}`}>
+                                                             {typeLabel}
                                                          </span>
                                                          {item.vote_average && (
                                                              <div className={styles.compactRating}>
@@ -604,8 +648,9 @@ export default function DashboardOverview() {
                                                      {isTv ? (
                                                          <div className={styles.compactProgressSection} onClick={(e) => e.stopPropagation()}>
                                                              <button 
+                                                                 type="button"
                                                                  className={styles.compactStepperButton}
-                                                                 onClick={(e) => handleQuickIncrementEpisode(e, item)}
+                                                                 onClick={(e) => handleQuickDecrementEpisode(e, item)}
                                                                  disabled={(item.current_season || 1) === 1 && (item.current_episode === 0 || !item.current_episode)}
                                                                  title="Previous Episode"
                                                              >
@@ -632,6 +677,7 @@ export default function DashboardOverview() {
                                                              </div>
 
                                                              <button 
+                                                                 type="button"
                                                                  className={styles.compactStepperButton}
                                                                  onClick={(e) => handleQuickIncrementEpisode(e, item)}
                                                                  disabled={item.total_episodes > 0 && (item.absolute_episode_progress || 0) >= item.total_episodes}
@@ -651,9 +697,10 @@ export default function DashboardOverview() {
                                          );
                                      })}
                                  </div>
-                             </div>
-                         ))}
-                     </div>
+                            </div>
+                        );
+                        })}
+                    </div>
                  ) : (
                      <p style={{ color: '#666' }}>Add items to your watchlist to get recommendations!</p>
                  )}

@@ -1,5 +1,5 @@
 import json
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from sqlalchemy.orm import Session
 import models
 import tmdb_client
@@ -154,6 +154,30 @@ def refresh_recommendations(db: Session, user_id: int, force: bool = False, forc
         import traceback
         traceback.print_exc()
 
+def _annotate_watch_now_billing(db: Session, user_id: int, country: str, recs: list) -> list:
+    """Attach live billing_status and days_until_renewal to cached/fresh watch_now cards."""
+    if not recs:
+        return recs
+    subs = db.query(models.Subscription).filter(
+        models.Subscription.user_id == user_id,
+        models.Subscription.is_active == True,
+        models.Subscription.category == 'OTT',
+        models.Subscription.country == country,
+    ).all()
+    sub_by_name = {s.service_name: s for s in subs}
+
+    for rec in recs:
+        if rec.get("type") != "watch_now":
+            continue
+        sub = sub_by_name.get(rec.get("service_name"))
+        billing_status, days_until = provider_utils.get_subscription_billing_status(
+            getattr(sub, "next_billing_date", None) if sub else None
+        )
+        rec["billing_status"] = billing_status
+        rec["days_until_renewal"] = days_until
+    return recs
+
+
 def get_dashboard_recommendations(db: Session, user_id: int):
     """
     Fast recommendations: Watch Now (on your subs) and Cancel (unused subs).
@@ -177,12 +201,13 @@ def get_dashboard_recommendations(db: Session, user_id: int):
                 break
         
         if not has_legacy_format:
-            return cached
+            return _annotate_watch_now_billing(db, user_id, country, cached)
         else:
             print(f"[CACHE] Detected legacy string-formatted items in production cache for user {user_id}. Self-healing...")
             clear_user_cache(db, user_id)
 
     recs = calculate_dashboard_recommendations(db, user_id, country)
+    recs = _annotate_watch_now_billing(db, user_id, country, recs)
     
     if recs:
         set_cached_data(db, user_id, f"dashboard_{country}", recs)
@@ -390,15 +415,24 @@ def calculate_dashboard_recommendations(db: Session, user_id: int, country: str,
                 })
                 seen_items.add(item.title)
 
+    sub_by_name = {sub.service_name: sub for sub in subscriptions}
     for service_name, items in service_watch_list.items():
         if items:
+            sub = sub_by_name.get(service_name)
+            billing_status, days_until = provider_utils.get_subscription_billing_status(
+                getattr(sub, "next_billing_date", None) if sub else None
+            )
+            is_expired = billing_status == "renewal_due"
             recommendations.append({
                 "type": "watch_now",
                 "service_name": service_name,
                 "logo_url": get_service_logo(service_name, country),
                 "items": items[:5],
-                "reason": f"Included in your {service_name} subscription",
-                "cost": 0, "savings": 0, "score": 100 + len(items)
+                "reason": f"Renewal due for {service_name}" if is_expired else f"Included in your {service_name} subscription",
+                "billing_status": billing_status,
+                "days_until_renewal": days_until,
+                "cost": 0, "savings": 0,
+                "score": (60 if is_expired else 100) + len(items)
             })
 
     # B. "Cancel Unused Subscriptions Alert" (Only subscriptions with 0 active watchlist items)

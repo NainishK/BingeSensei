@@ -1,4 +1,18 @@
 import re
+from datetime import date
+
+
+def get_subscription_billing_status(next_billing_date) -> tuple[str, int | None]:
+    """Return ('renewal_due' | 'due_soon' | 'active', days_until_renewal)."""
+    if not next_billing_date:
+        return "active", None
+    due_date = next_billing_date.date() if hasattr(next_billing_date, "date") else next_billing_date
+    days = (due_date - date.today()).days
+    if days < 0:
+        return "renewal_due", days
+    if days <= 7:
+        return "due_soon", days
+    return "active", days
 
 # Comprehensive TMDB provider ID map (covers US, India, UK, EU, APAC variants)
 PROVIDER_IDS_MAP = {
@@ -42,6 +56,7 @@ PROVIDER_IDS_MAP = {
 # Telecom carrier bundles and prime/apple add-on micro-channels that are not standalone OTT suggestions
 SECONDARY_PROVIDER_KEYS = {
     "vimoviesandtv",
+    "vimoviestv",
     "airtelxstream",
     "airtelxstreamplay",
     "jiotv",
@@ -54,6 +69,8 @@ SECONDARY_PROVIDER_KEYS = {
     "fancode",
     "shemaroome",
     "erosnow",
+    "bsnlcinemaplus",
+    "timesprime",
 }
 
 STANDALONE_SERVICE_DEFAULTS = {
@@ -476,10 +493,14 @@ def calculate_coverage_report(db, subs, watchlist, country: str, convert_to_usd_
             "billing_cycle": sub.billing_cycle or "monthly",
         }
 
+        billing_status, days_until = get_subscription_billing_status(getattr(sub, "next_billing_date", None))
+
         services_data.append({
             "name": sub.service_name,
             "cost": sub.cost or 0.0,
             "billing_cycle": sub.billing_cycle,
+            "billing_status": billing_status,
+            "days_until_renewal": days_until,
             "logo_url": getattr(sub, "logo_url", None),
             "coverage_pct": coverage_pct,
             "value_score": value_score,
@@ -552,9 +573,11 @@ def calculate_coverage_report(db, subs, watchlist, country: str, convert_to_usd_
     # Preload DB services once for fuzzy logo & plan matching
     all_db_services = db.query(models.Service).filter(models.Service.category == "OTT").all()
 
+    standalone_lookup = {k.lower(): v for k, v in STANDALONE_SERVICE_DEFAULTS.items()}
     suggested_services = []
-    for svc_name, info in sorted(suggested_map.items(), key=lambda x: (-x[1]["count"], -x[1]["hours"])):
-        if info["count"] < 1:
+    for svc_name, info in sorted(suggested_map.items(), key=lambda x: (-x[1]["hours"], -x[1]["count"])):
+        # Only suggest services with meaningful unwatched volume (>= 10h OR >= 3 titles totaling >= 6h)
+        if not (info["hours"] >= 10.0 or (info["count"] >= 3 and info["hours"] >= 6.0)):
             continue
         logo_url = None
         cheapest_plan = None
@@ -587,12 +610,16 @@ def calculate_coverage_report(db, subs, watchlist, country: str, convert_to_usd_
                     "billing_cycle": best.billing_cycle,
                 }
 
-        meta_fallback = STANDALONE_SERVICE_DEFAULTS.get(svc_name)
+        meta_fallback = standalone_lookup.get(svc_name.lower())
         if meta_fallback:
             if not logo_url and meta_fallback.get("domain"):
                 logo_url = f"https://www.google.com/s2/favicons?sz=128&domain={meta_fallback['domain']}"
             if not cheapest_plan and meta_fallback.get("plans", {}).get(country):
                 cheapest_plan = dict(meta_fallback["plans"][country])
+
+        # Skip unpriced minor/bundle services unless they carry major unwatched volume (>= 15h or >= 4 titles)
+        if not cheapest_plan and info["hours"] < 15.0 and info["count"] < 4:
+            continue
 
         denom = unwatched_total if unwatched_total > 0 else total_watchlist
         s_coverage_pct = round((info["count"] / denom * 100) if denom > 0 else 0)
@@ -629,8 +656,8 @@ def calculate_coverage_report(db, subs, watchlist, country: str, convert_to_usd_
             "cost_per_hour": s_cost_per_hour,
         })
 
-    # Re-sort suggested services by count first, then value_score
-    suggested_services.sort(key=lambda s: (s["count"], s["value_score"]), reverse=True)
+    # Re-sort suggested services by value_score, then est_hours and title count
+    suggested_services.sort(key=lambda s: (s["value_score"], s["est_hours"], s["count"]), reverse=True)
 
     total_monthly_cost = round(sum(get_monthly_cost(s) for s in subs), 2)
     total_covered = sum(1 for item in active_watchlist if item_matched_subs.get(item.id))

@@ -195,6 +195,16 @@
     flex-direction: column;
 }
 
+.recCardAccented {
+    border-top: 2px solid var(--svc-accent, #6366f1);
+    background: linear-gradient(180deg, var(--svc-soft, rgba(99, 102, 241, 0.08)) 0%, var(--card) 96px);
+}
+
+.recCardAccented:hover {
+    border-color: var(--svc-border, rgba(99, 102, 241, 0.35));
+    border-top-color: var(--svc-accent, #6366f1);
+}
+
 .recCard:hover {
     transform: translateY(-4px);
     box-shadow: 0 12px 30px rgba(0, 0, 0, 0.08);
@@ -265,6 +275,7 @@
     /* Lime-700 */
     border: 1px solid #bef264;
     /* Lime-300 */
+    text-decoration: none;
     white-space: nowrap;
 }
 
@@ -274,6 +285,39 @@
     background-color: rgba(190, 242, 100, 0.1);
     color: #bef264;
     border-color: rgba(190, 242, 100, 0.2);
+}
+
+.badgeRenewalNeeded {
+    background-color: rgba(239, 68, 68, 0.14);
+    color: #ef4444;
+    border: 1px solid rgba(239, 68, 68, 0.35);
+    transition: background-color 0.2s ease, transform 0.15s ease;
+}
+
+.badgeRenewalNeeded:hover {
+    background-color: rgba(239, 68, 68, 0.24);
+    transform: translateY(-1px);
+}
+
+:global(.dark) .badgeRenewalNeeded,
+:global([data-theme='dark']) .badgeRenewalNeeded {
+    background-color: rgba(239, 68, 68, 0.14);
+    color: #fca5a5;
+    border-color: rgba(239, 68, 68, 0.38);
+}
+
+.badgeDueSoon {
+    background-color: rgba(245, 158, 11, 0.14);
+    color: #d97706;
+    border: 1px solid rgba(245, 158, 11, 0.35);
+    transition: background-color 0.2s ease;
+}
+
+:global(.dark) .badgeDueSoon,
+:global([data-theme='dark']) .badgeDueSoon {
+    background-color: rgba(245, 158, 11, 0.14);
+    color: #fcd34d;
+    border-color: rgba(245, 158, 11, 0.38);
 }
 
 .recTags {
@@ -537,7 +581,8 @@
     display: flex;
     flex-direction: column;
     flex: 1;
-    min-width: 0; /* Important for ellipsis */
+    min-width: 0;
+    /* Important for ellipsis */
     gap: 4px;
 }
 
@@ -560,22 +605,23 @@
 }
 
 .compactPlayBtn {
-    width: 22px;
-    height: 22px;
+    width: 24px;
+    height: 24px;
     border-radius: 50%;
-    background: rgba(99, 102, 241, 0.1);
-    color: #6366f1;
+    background: var(--svc-soft, rgba(99, 102, 241, 0.12));
+    color: var(--svc-accent, #6366f1);
+    border: 1px solid var(--svc-border, rgba(99, 102, 241, 0.25));
     display: flex;
     align-items: center;
     justify-content: center;
-    border: none;
     cursor: pointer;
     transition: all 0.2s ease;
     flex-shrink: 0;
 }
 
 .compactPlayBtn:hover {
-    background: #6366f1;
+    background: var(--svc-accent, #6366f1);
+    border-color: var(--svc-accent, #6366f1);
     color: white;
     transform: scale(1.1);
 }
@@ -588,11 +634,29 @@
 }
 
 .compactType {
-    color: var(--muted-foreground);
-    font-weight: 600;
+    font-weight: 700;
     text-transform: uppercase;
-    font-size: 0.65rem;
-    letter-spacing: 0.5px;
+    font-size: 0.64rem;
+    letter-spacing: 0.45px;
+    padding: 1px 6px;
+    border-radius: 5px;
+    color: var(--muted-foreground);
+    background: rgba(148, 163, 184, 0.14);
+}
+
+.compactTypeTv {
+    color: #38bdf8;
+    background: rgba(56, 189, 248, 0.14);
+}
+
+.compactTypeMovie {
+    color: #34d399;
+    background: rgba(16, 185, 129, 0.14);
+}
+
+.compactTypeAnime {
+    color: #f472b6;
+    background: rgba(236, 72, 153, 0.14);
 }
 
 .compactRating {
@@ -643,7 +707,7 @@
 
 .compactProgressBarFill {
     height: 100%;
-    background: #6366f1;
+    background: linear-gradient(90deg, var(--svc-accent, #6366f1), #34d399);
     border-radius: 1.5px;
     transition: width 0.3s ease;
 }
@@ -652,26 +716,26 @@
     width: 22px;
     height: 22px;
     border-radius: 50%;
-    background: rgba(99, 102, 241, 0.08);
-    color: #6366f1;
+    background: rgba(148, 163, 184, 0.1);
+    color: var(--foreground);
     display: flex;
     align-items: center;
     justify-content: center;
-    border: 1px solid rgba(99, 102, 241, 0.15);
+    border: 1px solid var(--border);
     cursor: pointer;
     transition: all 0.2s ease;
     flex-shrink: 0;
 }
 
 .compactStepperButton:hover:not(:disabled) {
-    background: #6366f1;
+    background: var(--svc-accent, #6366f1);
     color: white;
-    border-color: #6366f1;
+    border-color: var(--svc-accent, #6366f1);
     transform: scale(1.1);
 }
 
 .compactStepperButton:disabled {
-    opacity: 0.35;
+    opacity: 0.32;
     cursor: not-allowed;
     border-color: var(--border);
     color: var(--muted-foreground);
@@ -679,12 +743,18 @@
 }
 
 .compactMovieBadge {
-    font-size: 0.75rem;
-    color: var(--muted-foreground);
-    display: flex;
+    font-size: 0.72rem;
+    color: #34d399;
+    background: rgba(16, 185, 129, 0.1);
+    border: 1px solid rgba(16, 185, 129, 0.22);
+    border-radius: 6px;
+    padding: 3px 8px;
+    width: fit-content;
+    display: inline-flex;
     align-items: center;
-    gap: 4px;
-    font-weight: 500;
+    gap: 5px;
+    font-weight: 600;
+    margin-top: 2px;
 }
 
 /* Unused Subscriptions Section */
@@ -743,4 +813,4 @@
     font-size: 0.88rem;
     color: var(--muted-foreground);
     line-height: 1.45;
-}
+}

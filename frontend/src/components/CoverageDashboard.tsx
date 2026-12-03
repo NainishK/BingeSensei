@@ -18,6 +18,8 @@ interface ServiceCoverage {
     name: string;
     cost: number;
     billing_cycle: string;
+    billing_status?: 'active' | 'due_soon' | 'renewal_due';
+    days_until_renewal?: number | null;
     logo_url: string | null;
     coverage_pct: number;
     value_score: number;
@@ -305,11 +307,37 @@ export default function CoverageDashboard({ userCountry }: CoverageDashboardProp
             <div className={styles.servicesGrid}>
                 {services.map((svc, idx) => {
                     const isUnused = svc.total_covered === 0;
+                    const isLowValue = !isUnused && svc.value_score < 25 && svc.coverage_pct < 12;
+                    const isGreatValue = !isUnused && (svc.value_score >= 55 || svc.coverage_pct >= 30);
+
+                    const cardTierClass = isUnused
+                        ? styles.serviceCardUnused
+                        : isLowValue
+                        ? styles.serviceCardLowValue
+                        : isGreatValue
+                        ? styles.serviceCardGreatValue
+                        : styles.serviceCardGoodValue;
+
+                    const tierLabel = isUnused
+                        ? 'Unused · Cut'
+                        : isLowValue
+                        ? 'Low Value · Review'
+                        : isGreatValue
+                        ? 'Great Value'
+                        : 'Moderate';
+
+                    const tierBadgeClass = isUnused
+                        ? styles.tierBadgeUnused
+                        : isLowValue
+                        ? styles.tierBadgeLow
+                        : isGreatValue
+                        ? styles.tierBadgeGreat
+                        : styles.tierBadgeGood;
 
                     return (
                         <div
                             key={`${svc.name}-${idx}`}
-                            className={`${styles.serviceCard} ${isUnused ? styles.serviceCardUnused : ''}`}
+                            className={`${styles.serviceCard} ${cardTierClass}`}
                         >
                             {/* Card Header */}
                             <div className={styles.serviceCardHeader}>
@@ -336,6 +364,21 @@ export default function CoverageDashboard({ userCountry }: CoverageDashboardProp
                                                 <span className={styles.yearlyBadge}>Yearly</span>
                                             ) : (
                                                 <span className={styles.monthlyBadge}>Monthly</span>
+                                            )}
+                                            {svc.billing_status === 'renewal_due' && (
+                                                <span className={styles.renewalDuePill} title="Subscription expired">
+                                                    Renewal Due
+                                                </span>
+                                            )}
+                                            {svc.billing_status === 'due_soon' && (
+                                                <span
+                                                    className={styles.dueSoonPill}
+                                                    title={typeof svc.days_until_renewal === 'number'
+                                                        ? `Renews in ${svc.days_until_renewal} day${svc.days_until_renewal === 1 ? '' : 's'}`
+                                                        : 'Renewal due soon'}
+                                                >
+                                                    Due Soon
+                                                </span>
                                             )}
                                         </p>
                                     </div>
@@ -369,21 +412,29 @@ export default function CoverageDashboard({ userCountry }: CoverageDashboardProp
                                 )}
                             </div>
 
-                            {/* Coverage Visual Bar */}
-                            {!isUnused && (
+                            {/* Coverage Visual Bar & Value Tier */}
+                            {!isUnused ? (
                                 <>
                                     <CoverageBar pct={svc.value_score} />
-                                    <p className={styles.coverageCaption}>
-                                        <span>Value Score: <strong>{svc.value_score} / 100</strong></span>
-                                        <span className={styles.infoTooltipContainer}>
-                                            <HelpCircle size={13} className={styles.infoIcon} />
-                                            <span className={styles.infoTooltip}>
-                                                <strong>Value Score Formula:</strong><br />
-                                                Hours of content (55%), Watchlist Coverage (25%), Content Variety (20%), minus a cost penalty. Services with 200+ hours of your watchlist content score well regardless of platform size.
+                                    <div className={styles.coverageCaptionRow}>
+                                        <p className={styles.coverageCaption}>
+                                            <span>Value Score: <strong>{svc.value_score} / 100</strong></span>
+                                            <span className={styles.infoTooltipContainer}>
+                                                <HelpCircle size={13} className={styles.infoIcon} />
+                                                <span className={styles.infoTooltip}>
+                                                    <strong>Value Score Formula:</strong><br />
+                                                    Hours of content (55%), Watchlist Coverage (25%), Content Variety (20%), minus a cost penalty. Services with 200+ hours of your watchlist content score well regardless of platform size.
+                                                </span>
                                             </span>
-                                        </span>
-                                    </p>
+                                        </p>
+                                        <span className={`${styles.tierBadge} ${tierBadgeClass}`}>{tierLabel}</span>
+                                    </div>
                                 </>
+                            ) : (
+                                <div className={styles.coverageCaptionRow}>
+                                    <span className={styles.unusedHintText}>No watchlist titles found</span>
+                                    <span className={`${styles.tierBadge} ${tierBadgeClass}`}>{tierLabel}</span>
+                                </div>
                             )}
 
                             {/* Type Breakdown */}
@@ -418,7 +469,7 @@ export default function CoverageDashboard({ userCountry }: CoverageDashboardProp
                                 </div>
                             )}
 
-                            {/* Efficiency Footer */}
+                            {/* Efficiency / Savings Footer */}
                             {!isUnused && (svc.cost_per_title !== null || svc.cost_per_hour !== null) && (
                                 <div className={styles.efficiencyRow}>
                                     {svc.cost_per_title !== null && (
@@ -431,6 +482,16 @@ export default function CoverageDashboard({ userCountry }: CoverageDashboardProp
                                             {formatCurrency(svc.cost_per_hour, userCountry)}/hr
                                         </span>
                                     )}
+                                </div>
+                            )}
+                            {isUnused && (
+                                <div className={styles.efficiencyRow}>
+                                    <span className={styles.unusedSavePill}>
+                                        Save {formatCurrency(svc.cost, userCountry)}
+                                        <span style={{ opacity: 0.88, fontWeight: 500 }}>
+                                            {svc.billing_cycle?.toLowerCase() === 'yearly' ? '/yr' : '/mo'}
+                                        </span>
+                                    </span>
                                 </div>
                             )}
                         </div>
@@ -446,7 +507,7 @@ export default function CoverageDashboard({ userCountry }: CoverageDashboardProp
                         Consider Adding
                     </h3>
                     <p className={styles.sectionSubtext}>
-                        These services cover the most unwatched titles from your watchlist that you don&apos;t currently subscribe to.
+                        Services outside your subscriptions that cover substantial unwatched content (10+ hours or 3+ titles) on your watchlist.
                     </p>
                     <div className={styles.suggestedGrid}>
                         {data.suggested_services.slice(0, 4).map((svc, idx) => (
