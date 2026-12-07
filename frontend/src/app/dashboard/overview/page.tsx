@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import api from '@/lib/api';
+import { getProviderWatchUrl } from '@/lib/watchLinks';
 import { PlusCircle, Info, Sparkles, TrendingUp, Wallet, Search, BarChart2, Play, Tv, Check, Plus, Minus, Star, Film, ChevronRight } from 'lucide-react';
 import MediaCard from '@/components/MediaCard';
 import styles from '../dashboard.module.css';
@@ -568,7 +569,7 @@ export default function DashboardOverview() {
                                                  <a
                                                      key={i}
                                                      className={styles.tag}
-                                                     href={`https://www.google.com/search?q=${encodeURIComponent('Watch ' + item + ' on ' + rec.service_name)}`}
+                                                     href={getProviderWatchUrl(rec.service_name, item)}
                                                      target="_blank"
                                                      rel="noopener noreferrer"
                                                      style={{ alignSelf: 'flex-start' }}
@@ -622,7 +623,7 @@ export default function DashboardOverview() {
                                                          <h5 className={styles.compactTitle} title={titleText}>{titleText}</h5>
                                                          <a 
                                                              className={styles.compactPlayBtn}
-                                                             href={`https://www.google.com/search?q=${encodeURIComponent('Watch ' + titleText + ' on ' + rec.service_name)}`}
+                                                             href={getProviderWatchUrl(rec.service_name, titleText)}
                                                              target="_blank"
                                                              rel="noopener noreferrer"
                                                              onClick={(e) => e.stopPropagation()}
