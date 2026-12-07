@@ -190,6 +190,7 @@ export default function FeatureShowcaseSlider({
                                     width={1280}
                                     height={800}
                                     sizes={variant === 'wide' ? '(max-width: 1100px) 100vw, 1040px' : '(max-width: 900px) 100vw, 760px'}
+                                    quality={82}
                                     className={styles.slideImage}
                                     priority={priorityFirst && idx === 0}
                                     draggable={false}

@@ -952,3 +952,34 @@
         transform: rotate(360deg);
     }
 }
+
+@media (max-width: 600px) {
+    .searchResultCardHeader {
+        flex-wrap: wrap;
+        align-items: flex-start;
+        gap: 10px;
+    }
+
+    .searchResultInfo {
+        flex: 1 1 calc(100% - 62px);
+        min-width: 0;
+    }
+
+    .searchResultTitle {
+        white-space: normal;
+        display: -webkit-box;
+        -webkit-line-clamp: 2;
+        -webkit-box-orient: vertical;
+    }
+
+    .searchResultActions {
+        width: 100%;
+        justify-content: flex-end;
+        padding-top: 6px;
+        border-top: 1px solid rgba(255, 255, 255, 0.06);
+    }
+
+    :global([data-theme='light']) .searchResultActions {
+        border-top-color: rgba(0, 0, 0, 0.06);
+    }
+}

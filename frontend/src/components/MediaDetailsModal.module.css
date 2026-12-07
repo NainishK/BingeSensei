@@ -375,6 +375,15 @@
     align-items: center;
     gap: 0.5rem;
     width: 60px;
+    text-decoration: none;
+    color: inherit;
+    cursor: pointer;
+    transition: transform 0.15s ease, opacity 0.15s ease;
+}
+
+.provider:hover {
+    transform: translateY(-2px);
+    opacity: 0.9;
 }
 
 .providerLogo {

@@ -358,7 +358,6 @@ export default function InlineMediaSearch({
                                 className={styles.searchCloseBtn}
                                 onClick={() => {
                                     setSearchOpen(false);
-                                    setSearchQuery('');
                                 }}
                                 title="Close search"
                                 aria-label="Close search"
