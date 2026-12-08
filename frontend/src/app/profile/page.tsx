@@ -6,7 +6,8 @@ import Link from 'next/link';
 import styles from './profile.module.css';
 import {
     ArrowLeft, CheckCircle, AlertCircle, Save, Download,
-    User, Settings, Users, Clock, Globe, Monitor, Ban, Radio, Bell, Wallet, Compass
+    User, Settings, Users, Clock, Globe, Monitor, Ban, Radio, Bell, Wallet, Compass,
+    Eye, EyeOff
 } from 'lucide-react';
 import ConfirmationModal from '@/components/ConfirmationModal';
 import ImportExportModal from '@/components/ImportExportModal';
@@ -46,10 +47,26 @@ const LANG_OPTIONS   = ['English', 'Spanish', 'French', 'German', 'Japanese', 'K
 const DEVICE_OPTIONS = ['Mobile/Tablet', 'Laptop', 'TV (1080p)', '4K Home Theater'];
 const STYLE_OPTIONS  = ['Casual', 'Binge Watcher', 'Weekly Releases', 'Cinematic Focus'];
 
+const maskEmail = (email?: string) => {
+    if (!email) return '';
+    const [local, domain] = email.split('@');
+    if (!domain) return email;
+    const visible = local.slice(0, 2);
+    return `${visible}${'*'.repeat(Math.max(3, local.length - 2))}@${domain}`;
+};
+
 type Tab = 'account' | 'preferences';
 
 export default function Profile() {
     const [activeTab, setActiveTab] = useState<Tab>('account');
+    const [showEmail, setShowEmail] = useState(false);
+
+    useEffect(() => {
+        const params = new URLSearchParams(window.location.search);
+        if (params.get('tab') === 'preferences') {
+            setActiveTab('preferences');
+        }
+    }, []);
     const [user, setUser] = useState<UserData | null>(null);
     const [country, setCountry] = useState('IN');
     const [loading, setLoading] = useState(true);
@@ -235,7 +252,30 @@ export default function Profile() {
 
                                 <div className={styles.infoRow}>
                                     <span className={styles.infoLabel}>Email</span>
-                                    <span className={styles.infoValue}>{user?.email}</span>
+                                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                                        <span className={styles.infoValue}>
+                                            {showEmail ? user?.email : maskEmail(user?.email)}
+                                        </span>
+                                        {user?.email && (
+                                            <button
+                                                type="button"
+                                                onClick={() => setShowEmail(prev => !prev)}
+                                                aria-label={showEmail ? 'Hide email address' : 'Show email address'}
+                                                title={showEmail ? 'Hide email' : 'Show email'}
+                                                style={{
+                                                    background: 'transparent',
+                                                    border: 'none',
+                                                    padding: '0.2rem',
+                                                    cursor: 'pointer',
+                                                    color: 'var(--muted-foreground)',
+                                                    display: 'inline-flex',
+                                                    alignItems: 'center',
+                                                }}
+                                            >
+                                                {showEmail ? <EyeOff size={15} /> : <Eye size={15} />}
+                                            </button>
+                                        )}
+                                    </div>
                                 </div>
 
                                 <div className={styles.infoRow}>

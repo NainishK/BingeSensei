@@ -444,7 +444,7 @@ const AIInsightsModal: React.FC<AIInsightsModalProps> = ({ isOpen, onClose, watc
                                     </span>
                                 )}
                                 <Link
-                                    href="/profile"
+                                    href="/profile?tab=preferences"
                                     className={`${styles.tabBtn} ${styles.profileTab}`}
                                     style={{ marginLeft: 0, display: 'flex', alignItems: 'center', gap: '0.4rem', textDecoration: 'none', fontSize: '0.82rem', opacity: 0.75 }}
                                     onClick={onClose}
@@ -612,7 +612,7 @@ const AIInsightsModal: React.FC<AIInsightsModalProps> = ({ isOpen, onClose, watc
                                                             Your preferences might be too strict. Try adding more languages or services to your profile.
                                                         </p>
                                                         <Link
-                                                            href="/profile"
+                                                            href="/profile?tab=preferences"
                                                             className={styles.saveBtn}
                                                             style={{ marginTop: '1.5rem', width: 'auto', textDecoration: 'none', display: 'inline-flex', justifyContent: 'center', alignItems: 'center' }}
                                                             onClick={onClose}
