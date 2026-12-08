@@ -463,7 +463,10 @@ export default function DashboardOverview() {
                 <div className={styles.statCard} style={{ borderLeft: `4px solid ${topServiceColor}` }}>
                     <div>
                         <div className={styles.statLabel}>Top Expense</div>
-                        <h2 className={styles.statValue}>
+                        <h2
+                            className={`${styles.statValue} ${styles.statValueText}`}
+                            title={stats?.top_service?.name || undefined}
+                        >
                             {stats ? (stats.top_service?.name || '-') : <span className={styles.skeletonText}>---</span>}
                         </h2>
                     </div>

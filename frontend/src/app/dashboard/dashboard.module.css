@@ -88,6 +88,14 @@
     line-height: 1.1;
 }
 
+.statValueText {
+    font-size: clamp(1.25rem, 1.65vw, 1.75rem);
+    line-height: 1.2;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
 /* Softer text override REMOVED for High Contrast */
 
 .statSubtext {
