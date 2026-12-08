@@ -33,6 +33,9 @@ _Add future feature ideas below._
 - Non-AI Based Subscribe Suggestions (Algorithmically suggest services that unlock the most missing watchlist items)
 - Personal notes for the watchlist items
 - AI search to find shows/movies based on user's description
+- **Custom Lists** — Create, organize, and share custom themed lists of movies, series, and anime
+- **Community Forum** — Discussion boards for recommendations, watch-order guides, and streaming deals
+- **Comment Section** — Per-title comments and community reviews inside media detail modals
 ---
 
 ## ✅ Shipped

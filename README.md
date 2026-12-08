@@ -19,10 +19,14 @@ Stop wasting money on unused subscriptions. **BingeSensei** helps you track your
   - **Visual Spending**: Beautiful breakdown of your monthly and yearly streaming costs.
   - **Usage Tracking**: Identify "Zombie Subscriptions" you haven't used in months.
 
-- 📺 **Unified Watchlist**
+- 📺 **Unified Watchlist & Release Radar**
   ![Watchlist Grid](frontend/public/screenshots/watchlist.png)
-  - **One List, All Services**: Track movies and TV shows across Netflix, Hulu, Prime, and more.
-  - **Availability Badges**: Instantly see which of your *active* subscriptions has the content.
+  - **One List, All Services**: Track movies, series, and anime across Netflix, Hulu, Prime, and more.
+  - **Availability Badges & Direct Links**: Instantly see which active subscriptions carry a title and jump straight to the service.
+  - **Release Radar & Calendar**: Follow upcoming episodes and season drops with a weekly runway and monthly calendar.
+
+- 🎨 **Day/Night Theme & Mobile-First UI**
+  - Seamless light/dark mode switching, responsive mobile layouts, and unified inline search.
 
 - 🔐 **Secure Authentication**
   - Robust Signup & Login flow with secure session management.

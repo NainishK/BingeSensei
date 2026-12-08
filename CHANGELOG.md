@@ -2,6 +2,22 @@
 
 All notable changes to the Smart Subscription Manager project.
 
+## [1.6.0] - 2026-12-08
+
+### 🚀 Major Features
+-   **Landing Page Showcase & Lightbox**:
+    -   Added interactive `FeatureShowcaseSlider` and full-bleed trending showcase with rotating hero copy.
+    -   Added compressed WebP screenshot previews that load full-resolution images on expand, with desktop zoom controls and mobile pinch-to-zoom.
+-   **Direct Streaming Links**:
+    -   Made "Where to Watch" provider badges and Overview **Quick Watch** buttons link directly to streaming-service search pages.
+-   **AI Quota & Catalog Sync**:
+    -   Added 2/day AI insight quota, swap/plan strategy recommendations, and catalog price synchronization.
+
+### ✨ UX Improvements
+-   **Unified Inline Search**: Added animated inline search bar, preserved search query when closing without clearing, and fixed mobile search layout.
+-   **Overview & Explore**: Added Coverage value tiers, Consider Adding filters, sliding filter pills, and Day/Night theme switch.
+-   **Multi-Region Radar & Calendar**: Fixed multi-region Release Radar/Calendar filtering and trending cache invalidation.
+
 ## [1.5.0] - 2026-02-14
 
 ### 🚀 Major Features
