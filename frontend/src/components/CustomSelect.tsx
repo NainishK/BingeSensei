@@ -6,6 +6,7 @@ import styles from './CustomSelect.module.css';
 interface Option {
     value: string | number;
     label: string | React.ReactNode;
+    text?: string;
 }
 
 interface CustomSelectProps {
@@ -44,12 +45,12 @@ export default function CustomSelect({
 
     const selectedOption = options.find(opt => opt.value === value);
 
+    const getOptionText = (opt: Option) =>
+        opt.text ?? (typeof opt.label === 'string' ? opt.label : String(opt.label));
+
     // Filter options when searchable
     const filteredOptions = searchable && searchQuery
-        ? options.filter(opt => {
-            const label = (opt as any).text || (typeof opt.label === 'string' ? opt.label : String(opt.label));
-            return label.toLowerCase().includes(searchQuery.toLowerCase());
-        })
+        ? options.filter(opt => getOptionText(opt).toLowerCase().includes(searchQuery.toLowerCase()))
         : options;
 
     // Update position when opening
@@ -151,7 +152,7 @@ export default function CustomSelect({
                         type="text"
                         className={styles.searchInput}
                         placeholder={placeholder}
-                        value={isOpen ? searchQuery : (selectedOption ? String(selectedOption.label) : '')}
+                        value={isOpen ? searchQuery : (selectedOption ? getOptionText(selectedOption) : '')}
                         onChange={(e) => {
                             setSearchQuery(e.target.value);
                             if (!isOpen) setIsOpen(true);

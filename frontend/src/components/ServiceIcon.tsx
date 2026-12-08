@@ -1,6 +1,7 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
+import { useTheme } from '@/context/ThemeContext';
 
 const SERVICE_DOMAINS: Record<string, string> = {
     'netflix': 'netflix.com',
@@ -38,28 +39,73 @@ const SERVICE_DOMAINS: Record<string, string> = {
     'lionsgate play': 'lionsgateplay.com'
 };
 
-const getServiceLogo = (name: string) => {
-    if (!name) return '';
+const SIMPLE_ICONS_SLUGS: Record<string, string> = {
+    'spotify': 'spotify',
+    'youtube premium': 'youtube',
+    'youtube': 'youtube',
+    'netflix': 'netflix',
+    'crunchyroll': 'crunchyroll',
+    'apple tv+': 'appletv',
+    'apple tv': 'appletv',
+    'apple music': 'applemusic',
+    'apple': 'apple',
+    'hbo': 'hbo',
+    'max': 'hbo',
+    'playstation': 'playstation',
+    'twitch': 'twitch',
+    'audible': 'audible',
+};
+
+const DARK_MODE_WHITE_SLUGS = new Set(['appletv', 'apple', 'hbo', 'playstation']);
+
+const getSimpleIconUrl = (name: string, isDark: boolean): string | null => {
+    if (!name) return null;
     const lower = name.toLowerCase().trim();
+    for (const [key, slug] of Object.entries(SIMPLE_ICONS_SLUGS)) {
+        if (lower === key || lower.includes(key)) {
+            const colorSuffix = isDark && DARK_MODE_WHITE_SLUGS.has(slug) ? '/ffffff' : '';
+            return `https://cdn.simpleicons.org/${slug}${colorSuffix}`;
+        }
+    }
+    return null;
+};
+
+const getFaviconUrl = (name: string): string | null => {
+    if (!name) return null;
+    const lower = name.toLowerCase().trim();
+
     for (const [key, domain] of Object.entries(SERVICE_DOMAINS)) {
         if (lower.includes(key) || key.includes(lower)) {
             return `https://www.google.com/s2/favicons?sz=128&domain=${domain}`;
         }
     }
 
-    // Fallback search for unknown services
-    const slug = lower.replace(/[^a-z0-9]/g, '');
-    return `https://www.google.com/s2/favicons?sz=128&domain=${slug}.com`;
+    return null;
 };
 
-// Auto-generate consistent pastel color for fallback
-const stringToColor = (str: string) => {
+const FALLBACK_GRADIENTS = [
+    'linear-gradient(135deg, #6366f1 0%, #8b5cf6 100%)',
+    'linear-gradient(135deg, #3b82f6 0%, #06b6d4 100%)',
+    'linear-gradient(135deg, #10b981 0%, #0d9488 100%)',
+    'linear-gradient(135deg, #f43f5e 0%, #ec4899 100%)',
+    'linear-gradient(135deg, #f59e0b 0%, #ea580c 100%)',
+    'linear-gradient(135deg, #8b5cf6 0%, #d946ef 100%)',
+];
+
+const getGradientForName = (str: string) => {
     let hash = 0;
     for (let i = 0; i < str.length; i++) {
         hash = str.charCodeAt(i) + ((hash << 5) - hash);
     }
-    const c = (hash & 0x00FFFFFF).toString(16).toUpperCase();
-    return '#' + '00000'.substring(0, 6 - c.length) + c;
+    return FALLBACK_GRADIENTS[Math.abs(hash) % FALLBACK_GRADIENTS.length];
+};
+
+const getInitials = (name: string) => {
+    const words = name.trim().split(/\s+/).filter(Boolean);
+    if (words.length >= 2) {
+        return (words[0][0] + words[1][0]).toUpperCase();
+    }
+    return name.trim().charAt(0).toUpperCase() || '?';
 };
 
 interface ServiceIconProps {
@@ -71,28 +117,58 @@ interface ServiceIconProps {
 }
 
 export const ServiceIcon: React.FC<ServiceIconProps> = ({ name, logoUrl: propLogoUrl, className, style, fallbackClassName }) => {
-    const [error, setError] = useState(false);
-    const logoUrl = propLogoUrl || getServiceLogo(name);
+    const { theme } = useTheme();
+    const simpleIconUrl = getSimpleIconUrl(name, theme === 'dark');
+    const isLowResFavicon = propLogoUrl?.includes('google.com/s2/favicons');
+    const primaryUrl = (!propLogoUrl || isLowResFavicon)
+        ? (simpleIconUrl || propLogoUrl || getFaviconUrl(name))
+        : propLogoUrl;
+    const secondaryUrl = primaryUrl === simpleIconUrl ? (propLogoUrl || getFaviconUrl(name)) : null;
 
-    if (error || !logoUrl) {
+    const [stage, setStage] = useState<'primary' | 'secondary' | 'fallback'>('primary');
+
+    useEffect(() => {
+        setStage('primary');
+    }, [primaryUrl]);
+
+    const activeUrl = stage === 'primary' ? primaryUrl : stage === 'secondary' ? secondaryUrl : null;
+
+    const advanceFallback = () => {
+        if (stage === 'primary' && secondaryUrl) {
+            setStage('secondary');
+        } else {
+            setStage('fallback');
+        }
+    };
+
+    if (stage === 'fallback' || !activeUrl) {
         return (
             <div
                 className={fallbackClassName}
                 style={{
-                    backgroundColor: stringToColor(name),
-                    display: 'inline-block',
+                    background: getGradientForName(name),
+                    color: '#ffffff',
+                    fontWeight: 700,
+                    letterSpacing: '-0.02em',
+                    border: '1px solid rgba(255, 255, 255, 0.16)',
+                    boxShadow: '0 2px 8px rgba(0, 0, 0, 0.18)',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
                     flexShrink: 0,
+                    userSelect: 'none',
                     ...style
                 }}
+                aria-label={`${name} logo`}
             >
-                {name.charAt(0).toUpperCase()}
+                {getInitials(name)}
             </div>
         );
     }
 
     return (
         <img
-            src={logoUrl}
+            src={activeUrl}
             alt={`${name} logo`}
             className={className}
             style={{
@@ -100,7 +176,13 @@ export const ServiceIcon: React.FC<ServiceIconProps> = ({ name, logoUrl: propLog
                 flexShrink: 0,
                 ...style
             }}
-            onError={() => setError(true)}
+            onLoad={(e) => {
+                // Reject 16x16 default globe favicons so custom services use the crisp monogram badge
+                if (e.currentTarget.naturalWidth > 0 && e.currentTarget.naturalWidth <= 16) {
+                    advanceFallback();
+                }
+            }}
+            onError={advanceFallback}
         />
     );
 };

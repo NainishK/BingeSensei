@@ -150,9 +150,8 @@
     width: 40px;
     height: 40px;
     border-radius: 10px;
-    object-fit: cover;
-    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
-    background: white;
+    object-fit: contain;
+    background: transparent;
 }
 
 .fallbackLogo {
@@ -995,6 +994,7 @@ select.input {
         opacity: 0;
         transform: translate(-50%, -4px);
     }
+
     to {
         opacity: 1;
         transform: translate(-50%, 0);
@@ -1422,7 +1422,7 @@ select.input {
     .filtersWrapperDesktop {
         display: none !important;
     }
-    
+
     .mobileFilterDropdowns {
         display: flex;
         flex-direction: row;
@@ -1576,6 +1576,7 @@ select.input {
         opacity: 0;
         transform: translateY(-6px) scale(0.98);
     }
+
     to {
         opacity: 1;
         transform: translateY(0) scale(1);
@@ -1754,4 +1755,3 @@ select.input {
     line-height: 1.45;
     font-weight: 400;
 }
-

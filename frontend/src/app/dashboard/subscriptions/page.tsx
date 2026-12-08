@@ -832,7 +832,20 @@ export default function SubscriptionsPage() {
                                         onChange={(val) => setSelectedServiceId(val === 'custom' ? 'custom' : Number(val))}
                                         options={services
                                             .filter(s => (s.category || 'OTT') === newSub.category)
-                                            .map(service => ({ value: service.id, label: service.name }))}
+                                            .map(service => ({
+                                                value: service.id,
+                                                text: service.name,
+                                                label: (
+                                                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.6rem' }}>
+                                                        <ServiceIcon
+                                                            name={service.name}
+                                                            logoUrl={service.logo_url}
+                                                            style={{ width: 20, height: 20, borderRadius: 5, objectFit: 'contain', fontSize: 11 }}
+                                                        />
+                                                        <span>{service.name}</span>
+                                                    </span>
+                                                )
+                                            }))}
                                         placeholder="Search for a service..."
                                         disabled={isEditing}
                                         searchable
