@@ -1,40 +1,43 @@
 # 💎 BingeSensei
 
-**AI-Powered Optimization for Your Streaming Life.**
+**Smart Optimization for Your Streaming Life.**
 
-![Dashboard Overview](frontend/public/screenshots/overview.png)
+![Dashboard Overview](frontend/public/screenshots/overview-1.png)
 
-Stop wasting money on unused subscriptions. **BingeSensei** helps you track your spending, discover what to watch on the services you already own, and uses AI to optimize your streaming portfolio.
+Stop wasting money on unused subscriptions. **BingeSensei** helps you track your streaming spend, maximize what you watch across active services, follow upcoming episode drops, and optimize your subscription rotation.
 
 ## ✨ Key Features
 
-- 🧠 **AI Intelligence (Powered by Gemini)**
-  ![AI Curated Picks](frontend/public/screenshots/AI_center_curator_picks.png)
-  - **Quality Recommendations**: Discover hidden gems tailored to your watchlist and personal profile.
-  - **Smart Strategy**: Get personalized advice on which services to keep, cancel, or rotate based on your viewing habits.
-  - **Gap Analysis**: Find out what you're missing based on your interests.
+- 📊 **Command Center & Coverage Dashboard**
+  ![Coverage and Quick Watch](frontend/public/screenshots/overview-2.png)
+  - **Spending & Value Scores**: Track monthly/yearly streaming spend, spot underutilized "zombie" subscriptions, and see what percentage of your watchlist your active plans cover.
+  - **Quick Watch & Consider Adding**: Jump straight into titles with direct streaming-service links, and see which unsubscribed services unlock the most value from your watchlist.
 
-- 📊 **Smart Dashboard**
+- 🧭 **Explore & Smart Strategy**
+  ![Explore and Trending](frontend/public/screenshots/explore-1.png)
+  - **Trending & Personalized Picks**: Browse weekly trending hits, non-AI "You Might Like" recommendations matched to your library, and optional AI-assisted curated picks.
+  - **Subscription Strategy**: Get clear keep, cancel, swap, or rotate guidance based on your viewing habits and budget.
+
+- 💳 **Subscription & Renewal Tracking**
   ![Subscriptions Breakdown](frontend/public/screenshots/subscriptions.png)
-  - **Visual Spending**: Beautiful breakdown of your monthly and yearly streaming costs.
-  - **Usage Tracking**: Identify "Zombie Subscriptions" you haven't used in months.
+  - **Multi-Region & Custom Plans**: Supports 16 countries with native currencies, custom subscriptions, billing cycles, and opt-in email renewal alerts.
 
-- 📺 **Unified Watchlist & Release Radar**
-  ![Watchlist Grid](frontend/public/screenshots/watchlist.png)
-  - **One List, All Services**: Track movies, series, and anime across Netflix, Hulu, Prime, and more.
-  - **Availability Badges & Direct Links**: Instantly see which active subscriptions carry a title and jump straight to the service.
-  - **Release Radar & Calendar**: Follow upcoming episodes and season drops with a weekly runway and monthly calendar.
+- 📺 **Unified Watchlist & Multi-Format Import/Export**
+  ![Watchlist Grid](frontend/public/screenshots/watchlist-1.png)
+  - **One Library, All Services**: Track movies, TV shows, and anime with episode progress, personal notes, ratings, and direct "Where to Watch" links.
+  - **Easy Migration**: Import from IMDb, Letterboxd, MyAnimeList, AniList, or CSV/JSON and export your library anytime.
 
-- 🎨 **Day/Night Theme & Mobile-First UI**
-  - Seamless light/dark mode switching, responsive mobile layouts, and unified inline search.
+- 📅 **Release Radar & Subscription Heatmap**
+  ![Release Calendar and Heatmap](frontend/public/screenshots/calender.png)
+  - **Never Miss a Drop**: Follow priority shows on a Weekly Runway and Monthly Release Calendar, plus a Subscription Heatmap showing monthly value per service.
 
-- 🔐 **Secure Authentication**
-  - Robust Signup & Login flow with secure session management.
+- 🌍 **Modern UX, Auth & PWA**
+  - Google OAuth & email/password authentication, Day/Night/System themes, unified search, and installable PWA support.
 
 ## 🛠️ Tech Stack
 
 ### Frontend
-- **Framework**: Next.js 14 (App Router)
+- **Framework**: Next.js 16 (App Router)
 - **Language**: TypeScript
 - **Styling**: Vanilla CSS Modules (Custom Glassmorphism Design System)
 - **Icons**: Lucide React

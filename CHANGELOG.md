@@ -1,12 +1,12 @@
 # Changelog
 
-All notable changes to the Smart Subscription Manager project.
+All notable changes to **BingeSensei** (formerly Smart Subscription Manager).
 
-## [1.6.0] - 2026-12-08
+## [2.0.0] - 2026-12-08
 
 ### 🚀 Major Features
 -   **Landing Page Showcase & Lightbox**:
-    -   Added interactive `FeatureShowcaseSlider` and full-bleed trending showcase with rotating hero copy.
+    -   Added interactive `FeatureShowcaseSlider`, full-bleed trending hero carousel, and rotating hero copy.
     -   Added compressed WebP screenshot previews that load full-resolution images on expand, with desktop zoom controls and mobile pinch-to-zoom.
 -   **Direct Streaming Links**:
     -   Made "Where to Watch" provider badges and Overview **Quick Watch** buttons link directly to streaming-service search pages.
@@ -17,6 +17,43 @@ All notable changes to the Smart Subscription Manager project.
 -   **Unified Inline Search**: Added animated inline search bar, preserved search query when closing without clearing, and fixed mobile search layout.
 -   **Overview & Explore**: Added Coverage value tiers, Consider Adding filters, sliding filter pills, and Day/Night theme switch.
 -   **Multi-Region Radar & Calendar**: Fixed multi-region Release Radar/Calendar filtering and trending cache invalidation.
+
+## [1.9.0] - 2026-11-24
+
+### 🚀 Major Features
+-   **Release Radar & Story Reel**: Follow priority TV shows, view fresh and upcoming drops in a story reel, and automatically resurrect "Watched" shows when new seasons drop.
+-   **Release Calendar & Subscription Heatmap**: Full-month interactive calendar grid, Weekly Runway view, 4-week rolling episode radar with parallel fetching, and monthly Subscription Heatmap with financial value scorecards.
+-   **Watchlist Dynamic Island & External Badges**: Added Apple-style sticky status bar on Watchlist and external database links (IMDb, TMDB, AniList, MyAnimeList) in Media Details.
+
+### ✨ UX Improvements & SEO
+-   **Calendar Performance**: Added instant cache and skeleton loaders for episode schedules.
+-   **SEO & Analytics**: Integrated Google Tag Manager and JSON-LD structured data graph.
+
+## [1.8.0] - 2026-08-18
+
+### 🚀 Major Features
+-   **Multi-Format Watchlist Import/Export**: Added full import/export engine supporting BingeSensei CSV/JSON, IMDb CSV, Letterboxd CSV, MyAnimeList XML, and AniList JSON with parallel TMDB resolution.
+-   **Recommendation & Watchlist Polish**: Added infinite scroll, OTT watchlist filters, mobile filter dropdowns, and a separate 24h Trending cache.
+-   **Dynamic AI Strategy**: Enriched AI strategy with dynamic billing cycles and regional watch-provider filtering.
+
+## [1.7.0] - 2026-07-29
+
+### 🚀 Major Features
+-   **Coverage Dashboard & Quick Watch**: Added watchlist coverage percentages, projected value scores, "Consider Adding" service suggestions, and compact Quick Watch rows with episode steppers.
+-   **Global 16-Country Support**: Expanded regional support to 16 countries with native currency pricing, cross-browser flags, regional data isolation, and dynamic region-aware AI insights.
+-   **BingeSensei Rebrand & Landing Redesign**: Rebranded from SmartSubs to BingeSensei with a redesigned landing page, Day/Night/System theme toggle, and OpenGraph/SEO metadata.
+-   **Auth & Renewal Alerts**: Added Forgot/Reset Password flow (Resend SDK) and opt-in subscription renewal email notifications via daily cron.
+-   **Performance**: Implemented Stale-While-Revalidate (SWR) caching and dark-mode shimmer skeletons across dashboard pages.
+
+## [1.6.0] - 2026-04-20
+
+### 🚀 Major Features
+-   **PWA Support**: Added service worker, web manifest, and smart redirect for logged-in users.
+-   **In-App Bug Reporting**: Added GitHub Issues bug reporting with category selector and up to 3 screenshot attachments.
+-   **Watchlist & Catalog Enhancements**:
+    -   Added **Anime** badge and mutually exclusive filter for Japanese animation titles.
+    -   Added colored status themes, personal notes in Media Details, inline quick-rating popover, and search type filters.
+    -   Added searchable service selector and custom subscription support.
 
 ## [1.5.0] - 2026-02-14
 
