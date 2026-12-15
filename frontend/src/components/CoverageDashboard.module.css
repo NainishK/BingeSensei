@@ -828,23 +828,42 @@
 .suggestedTitles {
     display: flex;
     flex-wrap: wrap;
-    gap: 0.4rem;
+    align-items: center;
+    gap: 0.35rem;
+    padding-top: 0.65rem;
+    border-top: 1px solid var(--border);
+    margin-top: auto;
+}
+
+.suggestedGrid .efficiencyRow {
+    margin-top: 0;
+    padding-top: 0;
+    border-top: none;
 }
 
 .suggestedTitleTag {
     font-size: 0.72rem;
     color: var(--muted-foreground);
-    background: rgba(255,255,255,0.04);
+    background: rgba(15, 23, 42, 0.04);
     border: 1px solid var(--border);
     border-radius: 6px;
-    padding: 2px 7px;
+    padding: 3px 8px;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+:global([data-theme='dark']) .suggestedTitleTag {
+    background: rgba(255,255,255,0.04);
 }
 
 .suggestedTitleMore {
     font-size: 0.72rem;
-    color: #6366f1;
+    color: #818cf8;
     font-weight: 600;
-    padding: 2px 7px;
+    padding: 3px 6px;
+    white-space: nowrap;
 }
 
 @media (max-width: 768px) {

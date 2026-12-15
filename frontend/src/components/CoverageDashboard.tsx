@@ -617,7 +617,7 @@ export default function CoverageDashboard({ userCountry }: CoverageDashboardProp
                                 {svc.titles.length > 0 && (
                                     <div className={styles.suggestedTitles}>
                                         {svc.titles.map((t, tIdx) => (
-                                            <span key={`${t}-${tIdx}`} className={styles.suggestedTitleTag}>{t}</span>
+                                            <span key={`${t}-${tIdx}`} className={styles.suggestedTitleTag} title={t}>{t}</span>
                                         ))}
                                         {svc.count > svc.titles.length && (
                                             <span className={styles.suggestedTitleMore}>+{svc.count - svc.titles.length} more</span>
