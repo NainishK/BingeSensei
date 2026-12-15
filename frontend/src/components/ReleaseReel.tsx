@@ -82,21 +82,34 @@ export default function ReleaseReel({ onWatchlistUpdated }: ReleaseReelProps) {
                 : '/watchlist/activity/drops';
             const res = await api.get(url);
             setFeed(res.data);
+            return res.data as ActivityFeedResponse;
         } catch (err) {
             console.error('Failed to fetch activity drops:', err);
+            return null;
         } finally {
             setLoading(false);
         }
     };
 
     useEffect(() => {
-        fetchDrops();
+        let retryTimer: ReturnType<typeof setTimeout> | null = null;
+        fetchDrops().then((data) => {
+            // If empty on first load, background sync may have just been triggered; re-fetch once after 4s
+            if (data && (!data.reel_items || data.reel_items.length === 0)) {
+                retryTimer = setTimeout(() => {
+                    fetchDrops();
+                }, 4000);
+            }
+        });
         const onRegionChange = (e: Event) => {
             const nextCountry = (e as CustomEvent<{ country?: string }>)?.detail?.country;
             fetchDrops(nextCountry);
         };
         window.addEventListener('bingeRegionChanged', onRegionChange);
-        return () => window.removeEventListener('bingeRegionChanged', onRegionChange);
+        return () => {
+            if (retryTimer) clearTimeout(retryTimer);
+            window.removeEventListener('bingeRegionChanged', onRegionChange);
+        };
     }, []);
 
     if (loading) {

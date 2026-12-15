@@ -268,8 +268,8 @@ def get_activity_drops(
     """
     Get fresh drops, upcoming drops, reel highlights, and resurrected shows.
     """
-    # Sync stale TV show release dates synchronously (runs only for shows older than 18h)
-    sync_user_radar(db, current_user.id, False)
+    # Trigger background sync if shows are stale (avoid blocking GET request on 100+ TMDB calls)
+    background_tasks.add_task(bg_sync_user_radar, current_user.id, False)
 
     today = date.today()
     target_country = (country or current_user.country or "US").upper().strip()
