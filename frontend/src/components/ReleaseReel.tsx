@@ -99,9 +99,12 @@ export default function ReleaseReel({ onWatchlistUpdated }: ReleaseReelProps) {
         return () => window.removeEventListener('bingeRegionChanged', onRegionChange);
     }, []);
 
-    if (loading || !feed || !feed.reel_items || feed.reel_items.length === 0) {
+    if (loading) {
         return null;
     }
+
+    const drops = feed?.reel_items || [];
+    const hasDrops = drops.length > 0;
 
     const handleResurrect = async (drop: ActivityDrop) => {
         setResurrecting(true);
@@ -183,16 +186,16 @@ export default function ReleaseReel({ onWatchlistUpdated }: ReleaseReelProps) {
                         </div>
                         <h4 className={styles.title}>
                             <span className={styles.desktopTitleText}>
-                                {feed.reel_items.length} Fresh & Upcoming Drops
+                                {hasDrops ? `${drops.length} Fresh & Upcoming Drops` : 'No fresh or upcoming drops'}
                             </span>
                             <span className={styles.mobileTitleText}>
-                                {feed.reel_items.length} Drops
+                                {hasDrops ? `${drops.length} Drops` : 'No Drops'}
                             </span>
                         </h4>
 
-                        {isCollapsed && (
+                        {isCollapsed && hasDrops && (
                             <div className={styles.collapsedPreviewAvatars} title="Click to view drops">
-                                {feed.reel_items.slice(0, 4).map((item, idx) => (
+                                {drops.slice(0, 4).map((item, idx) => (
                                     <div key={idx} className={styles.miniPreviewAvatar}>
                                         {item.poster_path ? (
                                             /* eslint-disable-next-line @next/next/no-img-element */
@@ -205,8 +208,8 @@ export default function ReleaseReel({ onWatchlistUpdated }: ReleaseReelProps) {
                                         )}
                                     </div>
                                 ))}
-                                {feed.reel_items.length > 4 && (
-                                    <span className={styles.miniMoreCount}>+{feed.reel_items.length - 4}</span>
+                                {drops.length > 4 && (
+                                    <span className={styles.miniMoreCount}>+{drops.length - 4}</span>
                                 )}
                             </div>
                         )}
@@ -218,22 +221,24 @@ export default function ReleaseReel({ onWatchlistUpdated }: ReleaseReelProps) {
                             <span className={styles.calendarLinkText}>Calendar</span>
                         </Link>
 
-                        <button
-                            type="button"
-                            onClick={toggleCollapse}
-                            className={styles.toggleCollapseBtn}
-                            aria-expanded={!isCollapsed}
-                            title={isCollapsed ? 'Show drops' : 'Hide drops'}
-                        >
-                            <span>{isCollapsed ? 'Show' : 'Hide'}</span>
-                            {isCollapsed ? <ChevronDown size={14} /> : <ChevronUp size={14} />}
-                        </button>
+                        {hasDrops && (
+                            <button
+                                type="button"
+                                onClick={toggleCollapse}
+                                className={styles.toggleCollapseBtn}
+                                aria-expanded={!isCollapsed}
+                                title={isCollapsed ? 'Show drops' : 'Hide drops'}
+                            >
+                                <span>{isCollapsed ? 'Show' : 'Hide'}</span>
+                                {isCollapsed ? <ChevronDown size={14} /> : <ChevronUp size={14} />}
+                            </button>
+                        )}
                     </div>
                 </div>
 
-                {!isCollapsed && (
+                {!isCollapsed && hasDrops && (
                     <div className={styles.reelScroll}>
-                        {feed.reel_items.map((drop, idx) => (
+                        {drops.map((drop, idx) => (
                             <div
                                 key={`${drop.item_id}-${drop.drop_type}-${idx}`}
                                 className={styles.reelItem}

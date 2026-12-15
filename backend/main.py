@@ -1537,19 +1537,39 @@ def get_unified_insights(
     country = current_user.country or "US"
     currency = get_country_currency(country)
     user_country_subs = [s for s in current_user.subscriptions if s.is_active and s.country == country and s.category == 'OTT']
+    def _filter_cached_watchlist(payload: dict) -> dict:
+        wl_items = db.query(models.WatchlistItem.tmdb_id, models.WatchlistItem.title).filter(
+            models.WatchlistItem.user_id == current_user.id
+        ).all()
+        wl_ids = {item.tmdb_id for item in wl_items if item.tmdb_id}
+        wl_titles = {ai_client._norm_title_key(item.title) for item in wl_items if item.title}
+        wl_titles.discard("")
+
+        def _is_not_in_watchlist(entry: dict) -> bool:
+            tid = entry.get("tmdb_id")
+            if not tid or tid == 0 or not entry.get("poster_path"):
+                return False
+            if tid in wl_ids:
+                return False
+            norm_t = ai_client._norm_title_key(entry.get("title") or "")
+            if norm_t and norm_t in wl_titles:
+                return False
+            return True
+
+        payload["picks"] = [p for p in (payload.get("picks") or []) if _is_not_in_watchlist(p)]
+        payload["gaps"] = [g for g in (payload.get("gaps") or []) if _is_not_in_watchlist(g)]
+        return payload
+
     if not force_refresh:
         cache_key = f"unified_insights_{country}"
         cached = recommendations.get_cached_data_with_ttl(db, user_id=current_user.id, category=cache_key, ttl_hours=168)
 
         if cached and (cached.get('picks') or cached.get('strategy')):
-            valid_picks = [
-                pick for pick in (cached.get('picks') or [])
-                if pick.get('tmdb_id') and pick.get('tmdb_id') != 0 and pick.get('poster_path')
-            ]
+            cached = _filter_cached_watchlist(cached)
+            valid_picks = cached.get('picks') or []
 
             min_picks = 4 if user_country_subs else 1
             if len(valid_picks) >= min_picks:
-                cached['picks'] = valid_picks
                 if "strategy" in cached:
                     cached["strategy"] = enrich_strategy_items(cached["strategy"], user_country_subs, currency)
                 cached["country"] = country
@@ -1563,6 +1583,7 @@ def get_unified_insights(
         if e.status_code == 429:
             fallback = recommendations.get_cached_data(db, user_id=current_user.id, category=f"unified_insights_{country}")
             if fallback and (fallback.get('picks') or fallback.get('strategy')):
+                fallback = _filter_cached_watchlist(fallback)
                 if "strategy" in fallback:
                     fallback["strategy"] = enrich_strategy_items(fallback["strategy"], user_country_subs, currency)
                 fallback['warning'] = "Daily AI refresh limit reached. Showing your cached insights until tomorrow's reset."
@@ -1621,7 +1642,7 @@ def get_unified_insights(
         raise e
 
     # Gather Context
-    watchlist = crud.get_watchlist(db, user_id=current_user.id, limit=100)
+    watchlist = crud.get_watchlist(db, user_id=current_user.id, limit=10000)
     subs = db.query(models.Subscription).filter(
         models.Subscription.user_id == current_user.id,
         models.Subscription.is_active == True,

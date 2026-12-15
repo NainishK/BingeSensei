@@ -216,7 +216,7 @@ def sync_user_radar(db: Session, user_id: int, force: bool = False):
             return show, None
 
     updated = False
-    with ThreadPoolExecutor(max_workers=8) as executor:
+    with ThreadPoolExecutor(max_workers=12) as executor:
         for show, data in executor.map(_fetch_release, to_sync):
             if data:
                 _apply_release_data_to_item(show, data)
@@ -268,8 +268,8 @@ def get_activity_drops(
     """
     Get fresh drops, upcoming drops, reel highlights, and resurrected shows.
     """
-    # Trigger background sync if shows are stale
-    background_tasks.add_task(bg_sync_user_radar, current_user.id, False)
+    # Sync stale TV show release dates synchronously (runs only for shows older than 18h)
+    sync_user_radar(db, current_user.id, False)
 
     today = date.today()
     target_country = (country or current_user.country or "US").upper().strip()
@@ -591,7 +591,7 @@ def get_calendar(
             except Exception:
                 return it.id, []
 
-        with ThreadPoolExecutor(max_workers=8) as executor:
+        with ThreadPoolExecutor(max_workers=12) as executor:
             for item_id, eps in executor.map(fetch_show_eps, candidate_items):
                 episodes_by_item_id[item_id] = eps
 
